@@ -1,0 +1,8 @@
+# Python 3.11; common proposed reproducible baseline (CPU supported)
+numpy==1.26.4
+pandas==2.2.2
+scikit-learn==1.5.2
+matplotlib==3.9.2
+seaborn==0.13.2
+tensorflow==2.16.1
+streamlit==1.39.0

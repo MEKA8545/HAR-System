@@ -1,0 +1,4 @@
+# Dataset setup
+Download the UCI HAR Using Smartphones dataset from https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones and extract it locally so that data/raw/UCI HAR Dataset/train/Inertial Signals/ and data/raw/UCI HAR Dataset/test/Inertial Signals/ exist (along with subject_train.txt, y_train.txt and their test equivalents in train/ and test/). Keep original files unchanged. If archive layout differs, coordinate with Member 1.
+
+Member 1 produces arrays under data/processed/ according to docs/DATA_CONTRACT.md. Raw/processed files and weights are deliberately gitignored; regenerate from code or share privately. Do not upload data or artifacts containing personal information. Cite UCI dataset in the proposal/report. No dataset has been downloaded in this scaffold.

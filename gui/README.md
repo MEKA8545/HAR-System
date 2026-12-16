@@ -1,0 +1,2 @@
+# Optional GUI — Member 1
+Implement app.py and pages as needed after core work. Suggested Streamlit pages: overview, dataset analysis, activity prediction using a held-out window, and model comparison. Select model, choose a test sample or compatible input file, display sensor traces, six class probabilities and predicted/true label (if available). Distinguish confidence from accuracy. Handle absent models/artifacts clearly. No fabricated predictions or real-time hardware requirement. Run from root: python -m streamlit run gui/app.py (after implementation).

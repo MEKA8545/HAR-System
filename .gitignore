@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# HAR local data / model artifacts
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/saved_models/*
+!/saved_models/.gitkeep
+*.keras
+*.h5
+*.npy
+*.npz
+.idea/
+.vscode/
