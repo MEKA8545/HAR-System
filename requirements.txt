@@ -6,4 +6,4 @@ matplotlib==3.9.2
 seaborn==0.13.2
 tensorflow==2.16.1
 keras==3.3.3
-streamlit==1.39.0
+# Tkinter is included with the standard Windows Python installation.
