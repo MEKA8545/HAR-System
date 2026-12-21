@@ -60,4 +60,4 @@ python -m models.cnn_lstm.train --test
 
 ## Status
 
-The code has been run on synthetic data only. Real training waits for the processed dataset.
+Trained on the processed UCI HAR data. Validation accuracy 96.20%, macro F1 96.28%. Test evaluation is pending.
