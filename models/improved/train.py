@@ -146,6 +146,20 @@ def main():
     args = parser.parse_args()
 
     ensure_dirs()
+    if args.eval_test:
+        # Final evaluation loads the frozen saved model; never re-trains or tunes on test.
+        model_path = SAVED_MODELS_DIR / "improved.keras"
+        if not model_path.exists():
+            raise FileNotFoundError(f"Missing frozen model: {model_path}")
+        final_model = tf.keras.models.load_model(model_path)
+        X_test, y_test = load_split("test")
+        scores = evaluate(y_test, final_model.predict(X_test, verbose=0), split="test")
+        save_metrics(scores, RESULTS_DIR / "metrics_test.json")
+        save_metrics(scores, RESULTS_DIR / "metrics.json")
+        plot_confusion_matrix(scores["confusion_matrix"], CLASS_NAMES, RESULTS_DIR / "confusion_matrix_test.png")
+        print(f"[TEST] accuracy={scores['accuracy']:.4f}, macro_f1={scores['f1_macro']:.4f}")
+        return
+
     X_train, y_train, X_val, y_val, X_test, y_test = get_datasets(args.dummy)
 
     # Verify forward-pass shape
@@ -253,22 +267,16 @@ def main():
     }
     (RESULTS_DIR / "config.json").write_text(json.dumps(config_out, indent=2), encoding="utf-8")
 
-    # Final evaluation (test set only when explicitly requested)
-    if args.eval_test or args.dummy:
-        eval_X, eval_y, split_name = X_test, y_test, "test"
-    else:
-        eval_X, eval_y, split_name = X_val, y_val, "val"
-
-    probs = best_model.predict(eval_X, verbose=0)
-    final_metrics = evaluate(eval_y, probs, split=split_name)
-    save_metrics(final_metrics, RESULTS_DIR / "metrics.json")
+    # Validation-only during tuning. Keep any previously recorded final test metrics untouched.
+    val_metrics = evaluate(y_val, best_model.predict(X_val, verbose=0), split="val")
+    save_metrics(val_metrics, RESULTS_DIR / "metrics_val.json")
     plot_confusion_matrix(
-        final_metrics["confusion_matrix"], CLASS_NAMES, RESULTS_DIR / "confusion_matrix.png"
+        val_metrics["confusion_matrix"], CLASS_NAMES, RESULTS_DIR / "confusion_matrix_val.png"
     )
 
     print(f"\n[DONE] Best trial: {best['cfg']['trial']} | Device: {device}")
     print(f"[DONE] Saved model -> {SAVED_MODELS_DIR / 'improved.keras'}")
-    print(f"[DONE] Saved metrics ({split_name}) -> {RESULTS_DIR / 'metrics.json'}")
+    print(f"[DONE] Saved validation metrics -> {RESULTS_DIR / 'metrics_val.json'}")
 
 
 if __name__ == "__main__":
