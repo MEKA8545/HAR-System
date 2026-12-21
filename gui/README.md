@@ -1,77 +1,66 @@
-# HAR Intelligence — Interactive Demo
+# HAR Studio — Tkinter Desktop Application
 
-**Streamlit dashboard** for the Human Activity Recognition course project.
+A lightweight **native Windows GUI**, built with standard-library Tkinter / ttk and embedded Matplotlib charts. No browser, web server, or Streamlit is required.
 
-## First-time setup (Windows / PyCharm)
+## How to run (Windows, PyCharm)
 
-Run from the repository root with the Python 3.11 virtual environment active:
+From the HAR-System repository root with your Python 3.11 virtual environment active:
 
 ```powershell
+git status
 git pull --ff-only origin integration/final-models
-python -m pip install -r requirements.txt
-python -m tests.smoke_test
-python -m unittest tests.gui_smoke_test -v
-python -m streamlit run gui/app.py
+python -m gui.app
 ```
 
-The app normally opens a browser automatically. If not, open `http://localhost:8501`.
+An independent **HAR Studio** window will open. For installation problems:
 
-### Required local files
+```powershell
+python -m pip install -r requirements.txt
+python -m unittest tests.gui_smoke_test -v
+```
 
-The GUI does **not** train models. Models and processed arrays are deliberately excluded from Git.
+Tkinter ships with a standard Windows Python installation. Check with `python -m tkinter` if a Tcl/Tk installation error appears.
 
-- `data/processed/X_val.npy`, `data/processed/y_val.npy`: normalized validation windows and labels.
-- `data/processed/X_train.npy`, `data/processed/y_train.npy`: training set for Dataset Explorer.
-- `saved_models/lstm.keras`, `cnn_lstm.keras`, `improved.keras`: trained checkpoints already produced by the team. `cnn.keras` is optional until the CNN baseline arrives.
-- `results/<id>/metrics_val.json`: **validation** summary saved by local training scripts. A missing file is shown as unavailable, not replaced with invented data.
-- `results/<id>/history.csv`, `config.json`: optional artifacts for plots and model details.
-- `data/processed/normalization.npz`: optional table of train-fitted channel mean/std.
+## What you get
 
-**Do not run the test split for a live demo before model configurations are frozen.** The dashboard never calls `load_split("test")` and never uses `results/<id>/metrics.json` for the validation leaderboard.
+- **Overview** — 4 compact statistics cards, actual validation model performance, checkpoint availability, and pipeline diagram.
+- **Predict Activity** — select model, filter by actual class, pick a real normalized validation window, and run prediction; inspect its six probabilities and time-series signals.
+- **Compare all models** — run every saved model on **exactly the same window** and see which predictions match ground truth.
+- **Model Comparison** — live validation accuracy, macro F1, macro precision, size, confusion matrices and saved training curves. The interface never mixes test metrics into its leaderboard.
+- **Dataset Explorer** — real train and validation class distribution, example sensor signals and leakage-safe preprocessing explanation.
+- **About the Project** — academic methods and limitations ready for the course discussion.
 
-## Pages
+## Local inputs
 
-1. **Overview**: headline, live checkpoint availability, research KPIs, actual validation leaderboard and pipeline.
-2. **Activity Prediction**:
-   - Choose a validation activity and a window.
-   - Observe real predictions, six probabilities, true label and confidence.
-   - Click **Compare all available models on this exact window** to run the same window through every trained model.
-   - Click **Find model disagreement** to select a real validation window on which models disagree. The selection is deliberately an illustrative example, not a performance estimate.
-   - Inspect body acceleration, total acceleration and body gyroscope time-series traces.
-   - Optionally upload an **already normalized** compatible numeric `.npy` window, with shape `(128, 9)` or `(N, 128, 9)`.
-3. **Model Comparison**: validation Accuracy / Macro F1 / Macro Precision / Macro Recall, confusion matrices, per-class performance, model size, training curves and CSV download.
-4. **Dataset Explorer**: training & validation class distribution, real normalized sensor signals, subject-safe split and training-fitted normalization statistics.
-5. **Project & Methods**: architecture explanations, the scientific evaluation protocol and limitations.
+The Git repo deliberately excludes the large data and trained weights. Your computer must have:
 
-## What the app does NOT claim
+- `saved_models/lstm.keras`, `cnn_lstm.keras`, `improved.keras` and eventually `cnn.keras`; the UI dynamically detects available models.
+- `data/processed/X_val.npy`, `y_val.npy` to run predictions; `X_train.npy`, `y_train.npy` for Dataset Explorer.
+- `results/<model_id>/metrics_val.json` and optionally `history.csv`, `config.json` for genuine validation metrics and charts.
 
-- This is **offline** activity recognition from pre-recorded inertial windows. It is not real-time motion capture, video classification, or smartphone-to-PC live sensing.
-- The input is **not** raw sensor data. UCI HAR's exact nine channels are required in order: `total_acc_x/y/z`, `body_acc_x/y/z`, and `body_gyro_x/y/z`.
-- The input must already have been transformed using the **same train-fitted per-channel mean/std**. Do not normalize a preprocessed window twice or treat arbitrary 3-axis phone data as valid input.
-- Model confidence (maximum softmax probability for **one** window) is **not** validation accuracy (the fraction of correct predictions over a whole dataset).
-- Initial visualization and ranking use the **1,473 held-out validation windows**, disjoint in subject IDs from the training split. The official **2,947-window test set** is reserved for final frozen-model evaluation.
+**Do not delete these local files when pulling code.** Do not use `git clean -fd` or `git reset --hard` to prepare the GUI.
 
-## Suggested presentation flow
+## Scientific integrity
 
-Overview → Dataset Explorer (show subject grouping and scaling) → Activity Prediction (select Walking Upstairs and predict) → Compare All (same window, different networks) → Find model disagreement (optional honest failure analysis) → Model Comparison (Macro F1, confusion matrix, training curves) → Project & Methods.
+The application only loads train and validation tensors and **does not access official test samples**. It is an offline inference demo of the UCI HAR nine-channel inertial windows (128 time steps at 50 Hz, 2.56s each). Model confidence is a per-window softmax probability, not dataset accuracy. All labels and charts are generated from real local outputs. A model without a saved checkpoint is marked pending rather than simulated.
 
-For the final project, run the test evaluation **once per frozen model** using the separate evaluation protocol and report those scores distinctly; do not replace the validation dashboard figures with a mixed-split leaderboard.
+## Demo plan
 
-## Troubleshooting
+1. Run `python -m gui.app` — no model retraining.
+2. Show Overview and the validation leaderboard.
+3. Open Predict Activity, filter by class (e.g. Walking Upstairs), choose a model and click Predict.
+4. Click Compare all models and discuss agreement/disagreement using the *same* sample.
+5. Show Model Comparison confusion matrices and training curves.
+6. Open Dataset Explorer to explain the subject-based split and normalization.
+7. Describe separately how final held-out test evaluation will be reported once all model settings are frozen.
 
-- **No models found:** confirm files under `saved_models/` are named exactly `lstm.keras`, `cnn_lstm.keras`, `improved.keras`, or `cnn.keras`; these files are local and gitignored.
-- **Validation files missing:** run preprocessing locally using `python -m preprocessing.preprocessing`.
-- **TensorFlow / Keras loading errors:** install the pinned dependencies via `python -m pip install -r requirements.txt`.
-- **CNN missing:** expected until the team uploads its model and trained checkpoint; the dashboard disables that choice rather than showing a mock result.
-- **Graphs or metrics missing:** rerun the relevant model's training *only if necessary* or ensure its `metrics_val.json`/history files exist. Avoid overwriting saved checkpoints without making a backup.
-- **Port already used:** run `python -m streamlit run gui/app.py --server.port 8502`.
+## Tests
 
-### Implementation
+```powershell
+python -m unittest tests.gui_smoke_test -v
+python -m tests.smoke_test
+```
 
-- `gui/app.py` — routing, Streamlit controls, real demo workflows.
-- `gui/visuals.py` — read-only model/metric readers and dark figures.
-- `gui/theme.css` — custom navy/cyan/purple design system.
-- `training/inference.py` — common model loading, window validation, inference.
-- `.streamlit/config.toml` — default app theme.
+The desktop window itself can also be tested via a display-enabled environment with `tests.gui_app_smoke_test`.
 
-All images and predictions in the running dashboard come from real local project outputs; no invented activity probabilities are rendered.
+Files: `gui/app.py` contains the native interface, `gui/core.py` handles validation-only data, `gui/desktop_charts.py` creates light-theme charts, and `training/inference.py` performs shared validated Keras inference.
