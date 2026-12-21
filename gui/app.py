@@ -584,7 +584,7 @@ def dataset_explorer():
         cols = st.columns(min(2,len(visible)))
         for i,(label,path) in enumerate(visible):
             with cols[i%len(cols)]:
-                st.image(str(path), caption=label, use_container_width=True)
+                st.image(str(path), caption=label, use_column_width=True)
     else:
         st.caption("Optional EDA figures are not available in results/eda/.")
     st.markdown(
