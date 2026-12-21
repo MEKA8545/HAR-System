@@ -223,14 +223,14 @@ class HARStudio(tk.Tk):
         routes[page]()
 
     def _kpi(self, parent, label, value, note):
-        card = self._card(parent, padding=17)
+        card = self._card(parent, padding=13)
         card.pack(side="left", fill="both", expand=True, padx=(0, 10))
         self._label(card, label.upper(), 8, SUB, "bold").pack(anchor="w")
-        self._label(card, str(value), 23, NAVY, "bold").pack(anchor="w", pady=(5, 3))
+        self._label(card, str(value), 20, NAVY, "bold").pack(anchor="w", pady=(4, 2))
         self._label(card, note, 9, TEAL).pack(anchor="w")
 
     def _overview(self):
-        hero = tk.Frame(self.content, bg=NAVY, padx=27, pady=22)
+        hero = tk.Frame(self.content, bg=NAVY, padx=27, pady=17)
         hero.pack(fill="x", pady=(0, 16))
         self._label(hero, "SMART SENSORS  •  DEEP LEARNING", 8, "#72d5c5", "bold", bg=NAVY).pack(anchor="w")
         self._label(hero, "Understand movement through data.", 21, WHITE, "bold", bg=NAVY).pack(
@@ -239,7 +239,7 @@ class HARStudio(tk.Tk):
                     10, "#c3d6e0", bg=NAVY).pack(anchor="w")
         best = max(self.metrics, key=lambda k: self.metrics[k]["f1_macro"]) if self.metrics else None
         row = tk.Frame(self.content, bg=BG)
-        row.pack(fill="x", pady=(0, 10))
+        row.pack(fill="x", pady=(0, 4))
         self._kpi(row, "Dataset windows", f"{DOCUMENTED_TOTAL:,}", "UCI HAR dataset")
         self._kpi(row, "Activities", "6", "Human motion classes")
         self._kpi(row, "Models available", f"{len(self.available)} / 4", "Saved .keras checkpoints")
@@ -303,7 +303,8 @@ class HARStudio(tk.Tk):
         bar.pack(fill="x")
         ids = [k for k in MODEL_ORDER if k in self.available]
         display_names = [MODEL_META[k][0] for k in ids]
-        self.selected_model = tk.StringVar(value=display_names[0])
+        preferred = max(ids, key=lambda k: self.metrics.get(k, {}).get("f1_macro", -1))
+        self.selected_model = tk.StringVar(value=MODEL_META[preferred][0])
         self.selected_activity = tk.StringVar(value="All activities")
         self.position = tk.IntVar(value=1)
         for idx, (label, var, values, width) in enumerate([
@@ -318,6 +319,7 @@ class HARStudio(tk.Tk):
             combo.pack(anchor="w")
             if idx == 0:
                 self.model_combo = combo
+                combo.bind("<<ComboboxSelected>>", self._reset_prediction)
             else:
                 self.activity_combo = combo
                 combo.bind("<<ComboboxSelected>>", self._activity_changed)
@@ -359,7 +361,7 @@ class HARStudio(tk.Tk):
         self._card_title(result_card, "Prediction result", "Model output, confidence and ground truth")
         self.result_container = tk.Frame(result_card, bg=WHITE)
         self.result_container.pack(fill="both", expand=True)
-        self._label(self.result_container, "Select a window and press Predict activity.",
+        self._label(self.result_container, "Preparing your first prediction…",
                     10, SUB, wraplength=280, justify="left").pack(anchor="w", pady=30)
 
         compare_card = self._card(self.content)
@@ -370,7 +372,10 @@ class HARStudio(tk.Tk):
         self.compare_container.pack(fill="x")
         self._label(self.compare_container, "Click Compare all models to see actual predictions.",
                     9, SUB).pack(anchor="w", pady=10)
+        self._shown_sample_idx = None
         self._activity_changed()
+        # Start with a real prediction so the result panel is not empty on launch.
+        self.after(200, lambda: self._infer(False) if self.page == "Predict Activity" and not self.processing else None)
 
     def _eligible(self):
         _, y_val = self._val()
@@ -380,6 +385,17 @@ class HARStudio(tk.Tk):
     def _activity_changed(self, _event=None):
         self.position.set(1)
         self._refresh_sample()
+
+    def _reset_prediction(self, _event=None):
+        """Never display results for a previously selected model or window."""
+        if not hasattr(self, "result_container") or self.processing:
+            return
+        self._clear(self.result_container)
+        self._label(self.result_container, "Press Predict activity to analyze this window.",
+                    10, SUB, wraplength=285, justify="left").pack(anchor="w", pady=22)
+        self._clear(self.compare_container)
+        self._label(self.compare_container, "Compare all models to inspect their predictions on this window.",
+                    9, SUB).pack(anchor="w", pady=8)
 
     def _chosen(self):
         eligible = self._eligible()
@@ -405,6 +421,9 @@ class HARStudio(tk.Tk):
             return
         try:
             idx = self._chosen()
+            if self._shown_sample_idx != idx:
+                self._shown_sample_idx = idx
+                self._reset_prediction()
             x_val, y_val = self._val()
             self._clear(self.signal_container)
             self._chart(self.signal_container, signals(x_val[idx], self.group.get()))
