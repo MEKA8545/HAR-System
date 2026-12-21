@@ -24,6 +24,9 @@ def main():
             continue
 
         m = json.loads(metrics_path.read_text(encoding="utf-8"))
+        if m.get("split") != "test" or m.get("n_samples") != 2947:
+            print(f"[WARN] {metrics_path}: expected final test metrics (2947 samples). Skipping.")
+            continue
         cfg = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
 
         rows.append({
@@ -33,8 +36,8 @@ def main():
             "Precision Macro": round(m.get("precision_macro", 0.0), 4),
             "Recall Macro": round(m.get("recall_macro", 0.0), 4),
             "F1 Macro": round(m.get("f1_macro", 0.0), 4),
-            "Total Params": cfg.get("total_params", "N/A"),
-            "Train Time (s)": cfg.get("train_time_sec", "N/A"),
+            "Total Params": cfg.get("total_params", cfg.get("trainable_parameters", "N/A")),
+            "Train Time (s)": cfg.get("train_time_sec", cfg.get("runtime_seconds", "N/A")),
         })
 
     if not rows:
@@ -42,6 +45,8 @@ def main():
         return
 
     df = pd.DataFrame(rows)
+    if len(df) != len(MODELS):
+        print(f"[WARN] Comparison incomplete: {len(df)}/{len(MODELS)} models have valid final test metrics.")
     out_dir = Path("results")
     out_dir.mkdir(parents=True, exist_ok=True)
     out_csv = out_dir / "comparison.csv"
