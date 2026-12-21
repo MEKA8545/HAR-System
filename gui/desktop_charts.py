@@ -82,9 +82,9 @@ def model_comparison(metrics: dict[str, dict]):
     ax.grid(axis="x", color=GRID, linewidth=.8)
     for i, (a, b) in enumerate(zip(acc, f1)):
         ax.plot([a, b], [i, i], color="#9abdb8", linewidth=2.5, zorder=2)
-        ax.scatter(a, i - .10, s=55, color=BLUE, edgecolor=WHITE,
+        ax.scatter(a, i - .10, s=55, color=BLUE, edgecolor=PAPER,
                    linewidth=1.2, zorder=3, label="Accuracy" if i == 0 else None)
-        ax.scatter(b, i + .10, s=55, color=TEAL, edgecolor=WHITE,
+        ax.scatter(b, i + .10, s=55, color=TEAL, edgecolor=PAPER,
                    linewidth=1.2, zorder=3, label="Macro F1" if i == 0 else None)
         ax.text(101.2, i, f"{a:.1f} / {b:.1f}", va="center",
                 fontsize=8, color=INK)
