@@ -12,7 +12,7 @@ git pull --ff-only origin integration/final-models
 python -m gui.app
 ```
 
-An independent **HAR Studio** window will open. For installation problems:
+An independent **HAR Studio** window will open. You can also **double-click `run_gui.bat`** in the project folder on Windows for a one-click demo launcher (it uses `.venv` when present). For installation problems:
 
 ```powershell
 python -m pip install -r requirements.txt
