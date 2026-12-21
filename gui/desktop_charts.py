@@ -38,7 +38,7 @@ def signals(window: np.ndarray, mode="Body acceleration"):
     }
     if mode not in groups:
         raise ValueError("Unknown sensor group")
-    fig, ax = canvas_fig()
+    fig, ax = canvas_fig(4.55, 3.05)
     t = np.arange(window.shape[0]) / 50
     for idx, col in zip(groups[mode], (TEAL, BLUE, PURPLE)):
         ax.plot(t, window[:, idx], label=CHANNELS[idx], color=col, linewidth=1.75)
@@ -51,7 +51,7 @@ def signals(window: np.ndarray, mode="Body acceleration"):
 
 def probabilities(probs: np.ndarray):
     values = np.asarray(probs, dtype=float)
-    fig, ax = canvas_fig(4.0, 3.0)
+    fig, ax = canvas_fig(3.35, 3.05)
     ax.grid(False)
     y = np.arange(6)
     bars = ax.barh(y, 100 * values, height=.57, color=[TEAL if i == int(np.argmax(values)) else "#a9c7d8" for i in range(6)])
@@ -68,7 +68,7 @@ def probabilities(probs: np.ndarray):
 
 
 def model_comparison(metrics: dict[str, dict]):
-    fig, ax = canvas_fig(7.4, 3.5)
+    fig, ax = canvas_fig(5.25, 3.3)
     keys = [model_id for model_id in MODEL_ORDER if model_id in metrics]
     if not keys:
         ax.text(.5, .5, "No local validation metrics yet", transform=ax.transAxes,
@@ -114,7 +114,7 @@ def confusion(matrix):
     arr = np.asarray(matrix, dtype=int)
     if arr.shape != (6, 6):
         raise ValueError("Confusion matrix must be 6x6")
-    fig, ax = canvas_fig(6.2, 4.25)
+    fig, ax = canvas_fig(4.25, 3.75)
     ax.grid(False)
     ax.imshow(arr, cmap="GnBu")
     ax.set_xticks(range(6), LABELS, rotation=35, ha="right", fontsize=7.5, color=INK)
@@ -131,7 +131,7 @@ def confusion(matrix):
 
 
 def learning_curves(df):
-    fig, ax = canvas_fig(7.0, 3.2)
+    fig, ax = canvas_fig(4.25, 3.2)
     x = df["epoch"].to_numpy() if "epoch" in df else np.arange(1, len(df) + 1)
     ax.plot(x, df["accuracy"], label="Training", color=BLUE, linewidth=2)
     ax.plot(x, df["val_accuracy"], label="Validation", color=TEAL, linewidth=2)
