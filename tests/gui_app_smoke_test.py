@@ -1,33 +1,33 @@
-"""Render every HAR Streamlit page without local models or test data.
+"""Desktop app visual widget smoke tests, requiring a graphical display.
 
+Use on Windows:
     python -m unittest tests.gui_app_smoke_test -v
+Use headless Linux:
+    xvfb-run -a python -m unittest tests.gui_app_smoke_test -v
 """
 import unittest
-from pathlib import Path
 
-from streamlit.testing.v1 import AppTest
-
-ROOT = Path(__file__).resolve().parents[1]
-PAGES = [
-    "◈  Overview",
-    "✦  Activity Prediction",
-    "▥  Model Comparison",
-    "◉  Dataset Explorer",
-    "⬡  Project & Methods",
-]
+from gui.app import HARStudio
 
 
-class DashboardRenderTest(unittest.TestCase):
-    def test_every_page_renders_without_crashing(self):
-        test_app = AppTest.from_file(str(ROOT / "gui/app.py"), default_timeout=60)
-        test_app.run(timeout=60)
-        self.assertFalse(test_app.exception, [str(x.message) for x in test_app.exception])
-        self.assertTrue(test_app.sidebar.radio)
-        for page in PAGES:
-            with self.subTest(page=page):
-                test_app.sidebar.radio[0].set_value(page)
-                test_app.run(timeout=60)
-                self.assertFalse(test_app.exception, [str(x.message) for x in test_app.exception])
+class DesktopAppTests(unittest.TestCase):
+    def test_render_navigation_without_checkpoints(self):
+        app = HARStudio()
+        try:
+            app.withdraw()
+            app.update_idletasks()
+            pages = (
+                "Overview", "Predict Activity", "Model Comparison",
+                "Dataset Explorer", "About the Project",
+            )
+            for name in pages:
+                with self.subTest(page=name):
+                    app.show_page(name)
+                    app.update_idletasks()
+                    self.assertEqual(app.page, name)
+            self.assertFalse(app.processing)
+        finally:
+            app.destroy()
 
 
 if __name__ == "__main__":
