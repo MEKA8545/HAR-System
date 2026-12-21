@@ -1,659 +1,656 @@
-"""HAR Intelligence — interactive human activity recognition research dashboard.
+"""HAR Studio — clean Tkinter desktop UI for Human Activity Recognition.
 
-Run from the repository root:
-    python -m streamlit run gui/app.py
+Run from repository root:
+    python -m gui.app
 
-All ranking and demo results use VALIDATION windows. The official test set is
-intentionally excluded from the dashboard until the final evaluation protocol.
+The application uses only locally saved Keras models and preprocessed validation
+windows. It NEVER loads the official test split or trains a model.
 """
 from __future__ import annotations
 
-import html
-import io
-import json
-from pathlib import Path
-import sys
+import queue
+import random
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
-import streamlit as st
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
-from gui.visuals import (
-    CHANNELS, LABELS, MODEL_META, MODEL_ORDER, class_f1_table,
-    comparison_figure, confusion_figure, distribution_figure, history_figure,
-    model_config, model_history, parameter_count, read_json, sensor_figure,
-    top_confusions, validation_metrics,
+from gui.core import (
+    DOCUMENTED_TEST_COUNT, DOCUMENTED_TOTAL, LABELS, MODEL_META, MODEL_ORDER,
+    dataset, format_pct, model_history, model_parameters, validation_metrics,
 )
-from training.data import CONFIG, load_split
-from training.inference import available_models, predict, validate_windows
-
-st.set_page_config(
-    page_title="HAR Intelligence | Human Activity Recognition",
-    page_icon="⚡",
-    layout="wide",
-    initial_sidebar_state="expanded",
+from gui.desktop_charts import (
+    confusion, distribution, learning_curves, model_comparison, probabilities, signals,
 )
-st.markdown("<style>" + (ROOT / "gui/theme.css").read_text(encoding="utf-8") + "</style>", unsafe_allow_html=True)
+from training.inference import available_models, predict
 
-READY = available_models()
-METRICS = validation_metrics()
-SAMPLE_COUNT = 10_299  # UCI HAR documented full dataset count (train + official test).
-ACTIVITY_ICONS = ["🚶", "🪜", "↘", "🪑", "🧍", "🛌"]
-
-
-@st.cache_data(show_spinner=False)
-def validation_data():
-    return load_split("val")
-
-
-@st.cache_data(show_spinner=False)
-def training_data():
-    return load_split("train")
+BG = "#f4f7fa"
+WHITE = "#ffffff"
+NAVY = "#172d3d"
+TEXT = "#213449"
+SUB = "#6c7c8d"
+BORDER = "#e3e9ef"
+TEAL = "#078f83"
+TEAL_PALE = "#e3f5f1"
+BLUE_PALE = "#e9f2fa"
+FONT = "Segoe UI"
 
 
-def safe(text) -> str:
-    return html.escape(str(text), quote=True)
+class HARStudio(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("HAR Studio  |  Human Activity Recognition")
+        self.geometry("1280x820")
+        self.minsize(1080, 690)
+        self.configure(bg=BG)
 
+        self.available = available_models()
+        self.metrics = validation_metrics()
+        self.page = ""
+        self.page_buttons = {}
+        self.tasks = queue.Queue()
+        self.processing = False
+        self.validation = None
 
-def heading(title: str, subtitle: str | None = None):
-    st.markdown(f'<div class="har-section"><span class="accent">✦</span>{safe(title)}</div>', unsafe_allow_html=True)
-    if subtitle:
-        st.markdown(f'<div class="har-soft">{safe(subtitle)}</div>', unsafe_allow_html=True)
+        self._setup_style()
+        self._build_shell()
+        self.show_page("Overview")
 
+    def _setup_style(self):
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure("Clean.TCombobox", padding=7, fieldbackground=WHITE,
+                        background=WHITE, foreground=TEXT, arrowcolor=TEAL)
+        style.map("Clean.TCombobox", fieldbackground=[("readonly", WHITE)],
+                  foreground=[("readonly", TEXT)])
+        style.configure("Clean.Treeview", font=(FONT, 10), rowheight=32,
+                        background=WHITE, fieldbackground=WHITE, foreground=TEXT,
+                        bordercolor=BORDER, borderwidth=0)
+        style.configure("Clean.Treeview.Heading", font=(FONT, 9, "bold"),
+                        background="#f0f5f8", foreground=NAVY, padding=8)
+        style.map("Clean.Treeview", background=[("selected", TEAL_PALE)],
+                  foreground=[("selected", NAVY)])
+        style.configure("Vertical.TScrollbar", background="#c8d4dd", troughcolor=BG, borderwidth=0)
 
-def kpi(label: str, value: str, note: str, tone: str = ""):
-    st.markdown(
-        f'<div class="har-kpi {safe(tone)}">'
-        f'<div class="har-kpi-label">{safe(label)}</div>'
-        f'<div class="har-kpi-value">{safe(value)}</div>'
-        f'<div class="har-kpi-note">{safe(note)}</div></div>',
-        unsafe_allow_html=True,
-    )
+    def _label(self, parent, text, size=10, color=TEXT, weight="normal", bg=None, **kw):
+        return tk.Label(parent, text=text, font=(FONT, size, weight), fg=color,
+                        bg=bg or parent.cget("bg"), **kw)
 
+    def _button(self, parent, text, command, primary=False, **kw):
+        back = TEAL if primary else "#edf4f5"
+        fore = WHITE if primary else NAVY
+        button = tk.Button(parent, text=text, command=command,
+                           bg=back, fg=fore, activebackground="#08796f" if primary else "#dce9ed",
+                           activeforeground=WHITE if primary else NAVY,
+                           relief="flat", bd=0, cursor="hand2",
+                           font=(FONT, 10, "bold"), padx=16, pady=10, **kw)
+        return button
 
-def badge(text: str, kind: str = "ok"):
-    cls = "har-pill" if kind == "ok" else f"har-pill {kind}"
-    return f'<span class="{cls}">{safe(text)}</span>'
+    def _card(self, parent, padding=16):
+        frame = tk.Frame(parent, bg=WHITE, highlightbackground=BORDER,
+                         highlightthickness=1, bd=0, padx=padding, pady=padding)
+        return frame
 
+    def _card_title(self, parent, title, note=""):
+        self._label(parent, title, size=12, color=NAVY, weight="bold").pack(anchor="w")
+        if note:
+            self._label(parent, note, size=9, color=SUB, wraplength=730,
+                        justify="left").pack(anchor="w", pady=(4, 10))
 
-def panel(title: str, content: str):
-    st.markdown(
-        f'<div class="har-panel"><div class="har-panel-title">{safe(title)}</div>'
-        f'<div class="har-panel-sub">{content}</div></div>',
-        unsafe_allow_html=True,
-    )
+    def _build_shell(self):
+        sidebar = tk.Frame(self, bg=NAVY, width=223)
+        sidebar.pack(side="left", fill="y")
+        sidebar.pack_propagate(False)
+        tk.Label(sidebar, text="◉", font=(FONT, 24, "bold"),
+                 fg="#5be2c7", bg=NAVY).pack(anchor="w", padx=27, pady=(27, 0))
+        self._label(sidebar, "HAR Studio", size=18, weight="bold", color=WHITE, bg=NAVY).pack(
+            anchor="w", padx=27, pady=(0, 4))
+        self._label(sidebar, "ACTIVITY RECOGNITION", size=8, color="#a6c0ce",
+                    bg=NAVY).pack(anchor="w", padx=27, pady=(0, 36))
+        self._label(sidebar, "WORKSPACE", size=8, weight="bold", color="#90aab9",
+                    bg=NAVY).pack(anchor="w", padx=27, pady=(0, 13))
+        for page, symbol in [
+            ("Overview", "▦"), ("Predict Activity", "◎"),
+            ("Model Comparison", "◫"), ("Dataset Explorer", "▤"),
+            ("About the Project", "ⓘ"),
+        ]:
+            btn = tk.Button(sidebar, text=f"  {symbol}   {page}",
+                            font=(FONT, 10, "bold"), anchor="w",
+                            bg=NAVY, fg="#c1d5df", relief="flat", bd=0,
+                            activebackground="#284a58", activeforeground=WHITE,
+                            cursor="hand2", padx=18, pady=13,
+                            command=lambda name=page: self.show_page(name))
+            btn.pack(fill="x", padx=11, pady=2)
+            self.page_buttons[page] = btn
 
+        tk.Frame(sidebar, bg="#2a4655", height=1).pack(fill="x", padx=22, pady=(35, 16))
+        self.nav_status = self._label(
+            sidebar, f"●  {len(self.available)} / 4 trained models",
+            size=9, weight="bold", color="#70ddc9", bg=NAVY)
+        self.nav_status.pack(anchor="w", padx=27)
+        self._label(sidebar, "Offline · Validation only", size=8, color="#91aabd",
+                    bg=NAVY).pack(anchor="w", padx=27, pady=(8, 0))
 
-def figure(fig):
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
+        main = tk.Frame(self, bg=BG)
+        main.pack(side="left", fill="both", expand=True)
+        top = tk.Frame(main, bg=BG, padx=32, pady=19)
+        top.pack(fill="x")
+        self.page_title = self._label(top, "Overview", size=19, weight="bold", color=NAVY)
+        self.page_title.pack(side="left")
+        badge = tk.Frame(top, bg=TEAL_PALE, padx=12, pady=7)
+        badge.pack(side="right")
+        self._label(badge, "●  LOCAL ML DEMO", size=9, color="#006d62",
+                    weight="bold", bg=TEAL_PALE).pack()
+        tk.Frame(main, bg=BORDER, height=1).pack(fill="x")
 
+        self.scroll = tk.Canvas(main, bg=BG, highlightthickness=0, borderwidth=0)
+        scroll_bar = ttk.Scrollbar(main, orient="vertical", command=self.scroll.yview)
+        self.scroll.configure(yscrollcommand=scroll_bar.set)
+        scroll_bar.pack(side="right", fill="y")
+        self.scroll.pack(side="left", fill="both", expand=True)
+        self.body = tk.Frame(self.scroll, bg=BG)
+        self.body_id = self.scroll.create_window((0, 0), window=self.body, anchor="nw")
+        self.body.bind("<Configure>", lambda _e: self.scroll.configure(scrollregion=self.scroll.bbox("all")))
+        self.scroll.bind("<Configure>", lambda e: self.scroll.itemconfigure(self.body_id, width=e.width))
+        self.body.bind("<Enter>", lambda _e: self.bind_all("<MouseWheel>", self._mousewheel))
+        self.body.bind("<Leave>", lambda _e: self.unbind_all("<MouseWheel>"))
 
-def metric_table(metrics: dict[str, dict]) -> pd.DataFrame:
-    rows = []
-    for model_id in MODEL_ORDER:
-        if model_id not in metrics:
-            continue
-        m = metrics[model_id]
-        rows.append({
-            "Model": MODEL_META[model_id]["name"],
-            "Accuracy": round(100 * m["accuracy"], 2),
-            "Macro F1": round(100 * m["f1_macro"], 2),
-            "Macro Precision": round(100 * m["precision_macro"], 2),
-            "Macro Recall": round(100 * m["recall_macro"], 2),
-            "Parameters": parameter_count(model_id),
-            "Split": "Validation",
-        })
-    return pd.DataFrame(rows)
+    def _mousewheel(self, event):
+        self.scroll.yview_scroll(-int(event.delta / 120), "units")
 
+    def _section(self, parent, title, note=""):
+        block = tk.Frame(parent, bg=BG)
+        block.pack(fill="x", pady=(20, 10))
+        self._label(block, title, 14, NAVY, "bold").pack(anchor="w")
+        if note:
+            self._label(block, note, 9, SUB).pack(anchor="w", pady=(4, 0))
+        return block
 
-def probability_bars(probabilities: np.ndarray):
-    blocks = []
-    for i, name in enumerate(LABELS):
-        p = float(probabilities[i])
-        width = max(0, min(100, p * 100))
-        blocks.append(
-            f'<div class="har-prob-row">'
-            f'<div class="har-prob-label">{safe(name)}</div>'
-            f'<div class="har-prob-bg"><div class="har-prob-fill" style="width:{width:.3f}%"></div></div>'
-            f'<div class="har-prob-percent">{p:.1%}</div></div>'
-        )
-    st.markdown('<div class="har-panel"><div class="har-panel-title">Activity probabilities</div>' + "".join(blocks) + "</div>", unsafe_allow_html=True)
+    def _intro(self, title, desc):
+        self._label(self.body, title, 22, NAVY, "bold").pack(anchor="w", pady=(2, 5))
+        self._label(self.body, desc, 10, SUB, wraplength=900,
+                    justify="left").pack(anchor="w", pady=(0, 15))
 
+    def _space(self, parent, height=12):
+        tk.Frame(parent, bg=parent.cget("bg"), height=height).pack()
 
-def model_status_cards():
-    cols = st.columns(4)
-    for col, model_id in zip(cols, MODEL_ORDER):
-        meta = MODEL_META[model_id]
-        ready = model_id in READY
-        params = parameter_count(model_id)
-        with col:
-            panel(
-                meta["name"],
-                badge("● TRAINED", "ok") if ready else badge("○ WAITING FOR CHECKPOINT", "pending")
-            )
-            st.caption(f'{params:,} parameters' if params else meta["type"])
+    def _chart(self, parent, fig):
+        canvas = FigureCanvasTkAgg(fig, master=parent)
+        canvas.draw()
+        widget = canvas.get_tk_widget()
+        widget.configure(bg=WHITE, highlightthickness=0)
+        widget.pack(fill="both", expand=True)
+        widget._har_canvas_ref = canvas
+        return canvas
 
+    def _clear(self, parent):
+        for child in parent.winfo_children():
+            child.destroy()
 
-def prediction_result(model_id: str, batch: np.ndarray, actual: int | None = None):
-    """Render a real inference result; never synthesize scores."""
-    with st.spinner("Running the trained model…"):
-        result = predict(model_id, batch)
-    label = result["labels"][0]
-    confidence = float(result["confidence"][0])
-    correct = actual is not None and int(result["class_ids"][0]) == int(actual)
-    c1, c2 = st.columns([1, 1])
-    with c1:
-        st.markdown(
-            f'<div class="har-prediction">'
-            f'<div class="har-pred-label">PREDICTED HUMAN ACTIVITY</div>'
-            f'<div class="har-pred-activity">{safe(label)}</div>'
-            f'<div class="har-pred-label">Selected: {safe(MODEL_META[model_id]["name"])}</div>'
-            f'<div class="har-divider"></div>'
-            f'<div class="har-pred-label">MODEL CONFIDENCE</div>'
-            f'<div class="har-pred-confidence">{confidence:.1%}</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-        if actual is not None:
-            st.markdown(
-                f'<p style="margin-top:.8rem">Ground truth: <b>{safe(LABELS[int(actual)])}</b> &nbsp;'
-                + (badge("✓ Correct") if correct else badge("✕ Different prediction", "warn"))
-                + "</p>",
-                unsafe_allow_html=True,
-            )
-        else:
-            st.caption("Ground truth unavailable for uploaded data. This is a prediction only.")
-    with c2:
-        probability_bars(result["probabilities"][0])
-    return result
+    def _warn(self, parent, text):
+        box = tk.Frame(parent, bg="#fff5e8", padx=14, pady=10)
+        box.pack(fill="x", pady=(8, 14))
+        self._label(box, "ℹ  " + text, 9, "#8c643b", bg="#fff5e8",
+                    wraplength=820, justify="left").pack(anchor="w")
 
-
-def comparison_on_window(batch: np.ndarray, actual: int | None):
-    if not READY:
-        st.warning("No saved models were found.")
-        return
-    results = []
-    for model_id in MODEL_ORDER:
-        if model_id not in READY:
-            continue
-        output = predict(model_id, batch)
-        predicted = int(output["class_ids"][0])
-        row = {
-            "Model": MODEL_META[model_id]["name"],
-            "Predicted": LABELS[predicted],
-            "Confidence": f'{float(output["confidence"][0]):.1%}',
+    def show_page(self, page):
+        if self.processing:
+            messagebox.showinfo("Inference in progress",
+                                "The model is generating a prediction. Please change pages when it finishes.")
+            return
+        self.page = page
+        self.page_title.configure(text=page)
+        for name, button in self.page_buttons.items():
+            button.configure(bg="#2b4b58" if name == page else NAVY,
+                             fg=WHITE if name == page else "#c1d5df")
+        self._clear(self.body)
+        self.scroll.yview_moveto(0)
+        content = tk.Frame(self.body, bg=BG, padx=30, pady=23)
+        content.pack(fill="both", expand=True)
+        self.content = content
+        routes = {
+            "Overview": self._overview,
+            "Predict Activity": self._prediction_page,
+            "Model Comparison": self._comparison_page,
+            "Dataset Explorer": self._dataset_page,
+            "About the Project": self._about_page,
         }
-        if actual is not None:
-            row["Match"] = "✓ Correct" if predicted == int(actual) else "✕ Incorrect"
-        results.append(row)
-    st.dataframe(pd.DataFrame(results), hide_index=True, use_container_width=True)
-    if actual is not None:
-        st.caption(f"All available saved models evaluated the same validation window. Ground truth: {LABELS[int(actual)]}.")
-    else:
-        st.caption("All available models received the same uploaded window. No reference label was supplied.")
+        routes[page]()
 
+    def _kpi(self, parent, label, value, note):
+        card = self._card(parent, padding=17)
+        card.pack(side="left", fill="both", expand=True, padx=(0, 10))
+        self._label(card, label.upper(), 8, SUB, "bold").pack(anchor="w")
+        self._label(card, str(value), 23, NAVY, "bold").pack(anchor="w", pady=(5, 3))
+        self._label(card, note, 9, TEAL).pack(anchor="w")
 
-def sidebar():
-    st.sidebar.markdown(
-        '<div class="har-brand"><div class="har-brand-badge">⚡</div>'
-        '<div><div class="har-brand-title">HAR <span>Intelligence</span></div>'
-        '<div class="har-brand-sub">DEEP LEARNING RESEARCH SYSTEM</div></div></div>',
-        unsafe_allow_html=True,
-    )
-    st.sidebar.markdown('<div class="har-nav-label">Workspace</div>', unsafe_allow_html=True)
-    pages = [
-        "◈  Overview",
-        "✦  Activity Prediction",
-        "▥  Model Comparison",
-        "◉  Dataset Explorer",
-        "⬡  Project & Methods",
-    ]
-    selection = st.sidebar.radio("Navigation", pages, label_visibility="collapsed")
-    st.sidebar.markdown(
-        '<div class="har-status">'
-        f'<span class="har-dot"></span><b>{len(READY)} / 4 checkpoints available</b>'
-        '<div style="font-size:.75rem;color:#a4bad6;margin-top:.45rem">'
-        'Validation-only research workspace · No test-set inference</div></div>',
-        unsafe_allow_html=True,
-    )
-    st.sidebar.markdown(
-        '<p style="color:#6f88a9;font-size:.7rem;line-height:1.6;margin-top:1rem">'
-        'UCI HAR · 50 Hz · 128 steps · 9 channels<br>'
-        'Designed for offline demonstrations</p>',
-        unsafe_allow_html=True,
-    )
-    return selection
+    def _overview(self):
+        hero = tk.Frame(self.content, bg=NAVY, padx=27, pady=22)
+        hero.pack(fill="x", pady=(0, 16))
+        self._label(hero, "SMART SENSORS  •  DEEP LEARNING", 8, "#72d5c5", "bold", bg=NAVY).pack(anchor="w")
+        self._label(hero, "Understand movement through data.", 21, WHITE, "bold", bg=NAVY).pack(
+            anchor="w", pady=(7, 6))
+        self._label(hero, "Recognizing 6 daily activities from smartphone accelerometer and gyroscope signals.",
+                    10, "#c3d6e0", bg=NAVY).pack(anchor="w")
+        best = max(self.metrics, key=lambda k: self.metrics[k]["f1_macro"]) if self.metrics else None
+        row = tk.Frame(self.content, bg=BG)
+        row.pack(fill="x", pady=(0, 10))
+        self._kpi(row, "Dataset windows", f"{DOCUMENTED_TOTAL:,}", "UCI HAR dataset")
+        self._kpi(row, "Activities", "6", "Human motion classes")
+        self._kpi(row, "Models available", f"{len(self.available)} / 4", "Saved .keras checkpoints")
+        self._kpi(row, "Best validation F1", format_pct(self.metrics[best]["f1_macro"]) if best else "—",
+                  MODEL_META[best][0] if best else "No metrics yet")
+        self._section(self.content, "Experiment snapshot", "Actual subject-disjoint validation metrics. Not final test scores.")
+        row2 = tk.Frame(self.content, bg=BG)
+        row2.pack(fill="x")
+        left = self._card(row2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 10))
+        self._card_title(left, "Validation performance", "Accuracy and macro F1 for models with saved validation results")
+        self._chart(left, model_comparison(self.metrics))
+        right = self._card(row2)
+        right.pack(side="left", fill="y")
+        self._card_title(right, "Available architectures")
+        for model_id in MODEL_ORDER:
+            rr = tk.Frame(right, bg=WHITE)
+            rr.pack(fill="x", pady=9)
+            self._label(rr, MODEL_META[model_id][0], 10, NAVY, "bold").pack(side="left")
+            self._label(rr, "READY" if model_id in self.available else "PENDING",
+                        8, TEAL if model_id in self.available else SUB, "bold").pack(side="right", padx=(20, 0))
+        self._section(self.content, "How the system works")
+        row3 = tk.Frame(self.content, bg=BG)
+        row3.pack(fill="x", pady=(0, 15))
+        for number, title, info in [
+            ("01", "Sensor windows", "128 time steps × 9 channels"),
+            ("02", "Normalization", "Train-fitted channel statistics"),
+            ("03", "Model inference", "Four neural architectures"),
+            ("04", "Activity output", "Label + six probabilities"),
+        ]:
+            card = self._card(row3, 12)
+            card.pack(side="left", fill="both", expand=True, padx=(0, 9))
+            self._label(card, number, 14, TEAL, "bold").pack(anchor="w")
+            self._label(card, title, 10, NAVY, "bold").pack(anchor="w", pady=(4, 3))
+            self._label(card, info, 8, SUB, wraplength=180,
+                        justify="left").pack(anchor="w")
 
+    def _val(self):
+        if self.validation is None:
+            self.validation = dataset("val")
+        return self.validation
 
-def overview():
-    st.markdown(
-        '<section class="har-hero">'
-        '<div class="har-eyebrow">AI × Human Motion × Deep Learning</div>'
-        '<h1>Decoding human motion<br><em>one signal at a time.</em></h1>'
-        '<p>An interactive research experience for recognizing six daily activities '
-        'using smartphone inertial signals, four deep learning architectures, '
-        'and a subject-safe evaluation protocol.</p>'
-        '<div class="har-tag-row">'
-        '<span class="har-tag">⚡ 50 Hz inertial data</span>'
-        '<span class="har-tag">◈ 128 × 9 input</span>'
-        '<span class="har-tag">✧ Validation-first experiments</span>'
-        '</div></section>',
-        unsafe_allow_html=True,
-    )
-    st.write("")
-    best = max(METRICS, key=lambda k: METRICS[k]["f1_macro"]) if METRICS else None
-    k1, k2, k3, k4 = st.columns(4)
-    with k1:
-        kpi("ARCHITECTURES", "04", f"{len(READY)} checkpoints ready", "blue")
-    with k2:
-        kpi("ACTIVITY CLASSES", "06", "Daily movement categories", "purple")
-    with k3:
-        kpi("RECORDED WINDOWS", f"{SAMPLE_COUNT:,}", "UCI HAR documented full dataset")
-    with k4:
-        kpi("TOP VALIDATION F1", f'{METRICS[best]["f1_macro"]:.2%}' if best else "—",
-            MODEL_META[best]["short"] if best else "Awaiting validation metrics", "gold")
-    heading("Research performance", "Actual local validation metrics; the official held-out test set is not included.")
-    left, right = st.columns([1.4, 1])
-    with left:
-        if METRICS:
-            figure(comparison_figure(METRICS))
-        else:
-            panel("Awaiting local results", "Run the model training scripts on the shared preprocessed data to generate validation metrics.")
-    with right:
-        if METRICS:
-            leaderboard = sorted(METRICS, key=lambda k: METRICS[k]["f1_macro"], reverse=True)
-            rows = []
-            for rank, key in enumerate(leaderboard, start=1):
-                m = METRICS[key]
-                rows.append(f'<div class="har-step"><span class="har-step-num">0{rank}</span>'
-                            f'<div><div class="har-step-title">{safe(MODEL_META[key]["name"])}</div>'
-                            f'<div class="har-step-desc">Macro F1 {m["f1_macro"]:.2%} · Accuracy {m["accuracy"]:.2%}</div>'
-                            '</div></div>')
-            panel("Validation leaderboard", "".join(rows))
-        else:
-            panel("Leaderboard", "No validation JSON files available yet.")
-    heading("The recognition pipeline")
-    steps = [
-        ("01", "Sensor acquisition", "Previously recorded UCI HAR smartphone accelerometer and gyroscope signals."),
-        ("02", "Preprocessing", "Train-fitted per-channel normalization and disjoint-subject train/validation split."),
-        ("03", "Deep learning inference", "CNN, LSTM, hybrid CNN-LSTM, and improved CNN-BiLSTM architectures."),
-        ("04", "Interpretable prediction", "Six activity probabilities, predicted label and model comparison."),
-    ]
-    columns = st.columns(4)
-    for column, (num, title, desc) in zip(columns, steps):
-        with column:
-            st.markdown(
-                f'<div class="har-panel"><div class="har-step-num">{num}</div>'
-                f'<div class="har-panel-title">{safe(title)}</div>'
-                f'<div class="har-panel-sub">{safe(desc)}</div></div>',
-                unsafe_allow_html=True,
-            )
-    st.markdown(
-        '<div class="har-ribbon">🔬 <b>Research integrity:</b> Validation scores help select models. '
-        'Final test performance is evaluated separately only after configurations are frozen. '
-        'Predicted confidence is not the same as dataset accuracy.</div>',
-        unsafe_allow_html=True,
-    )
+    def _prediction_page(self):
+        self._intro("Activity prediction",
+                    "Choose a real validation window, select a trained model and classify the movement.")
+        self._warn(self.content,
+                   "Offline demo using already-normalized validation data. Confidence is not accuracy. "
+                   "The final test set is not accessed.")
+        if not self.available:
+            self._warn(self.content, "No saved .keras models were found in saved_models/.")
+            return
+        try:
+            x_val, y_val = self._val()
+        except (OSError, ValueError) as exc:
+            self._warn(self.content, f"Validation data missing: {exc}. Run preprocessing locally.")
+            return
 
-
-def validation_prediction():
-    try:
-        X_val, y_val = validation_data()
-    except (OSError, ValueError) as exc:
-        st.error(f"Validation files unavailable: {exc}. Run preprocessing first.")
-        return
-
-    left, right = st.columns([1, 1])
-    with left:
-        model_id = st.selectbox(
-            "Selected architecture", list(READY),
-            format_func=lambda k: MODEL_META[k]["name"], key="pred_model",
-        )
-    with right:
-        activity = st.selectbox("Filter by actual activity", ["All activities"] + LABELS, key="pred_activity")
-    if activity == "All activities":
-        eligible = np.arange(len(y_val))
-        filter_id = "all"
-    else:
-        eligible = np.flatnonzero(y_val == LABELS.index(activity))
-        filter_id = str(LABELS.index(activity))
-    if len(eligible) == 0:
-        st.warning("No windows found for this activity.")
-        return
-
-    sample_key = f"demo_sample_{filter_id}"
-    b1, b2, b3 = st.columns([1, 1.35, 2])
-    with b1:
-        if st.button("🎲 Random window", use_container_width=True):
-            st.session_state[sample_key] = int(np.random.randint(1, len(eligible) + 1))
-    with b2:
-        if st.button("⚡ Find model disagreement", use_container_width=True, disabled=len(READY)<2):
-            with st.spinner("Scanning validation windows for differing predictions…"):
-                ids = [k for k in MODEL_ORDER if k in READY]
-                candidates = X_val[eligible]
-                preds = np.column_stack([predict(k, candidates)["class_ids"] for k in ids])
-                differences = np.flatnonzero(np.any(preds != preds[:, [0]], axis=1))
-            if len(differences):
-                st.session_state[sample_key] = int(differences[0]) + 1
-                st.session_state["demo_note"] = "Showing a real validation window on which at least two models disagree."
+        controls = self._card(self.content, 18)
+        controls.pack(fill="x", pady=(0, 14))
+        bar = tk.Frame(controls, bg=WHITE)
+        bar.pack(fill="x")
+        ids = [k for k in MODEL_ORDER if k in self.available]
+        display_names = [MODEL_META[k][0] for k in ids]
+        self.selected_model = tk.StringVar(value=display_names[0])
+        self.selected_activity = tk.StringVar(value="All activities")
+        self.position = tk.IntVar(value=1)
+        for idx, (label, var, values, width) in enumerate([
+            ("MODEL", self.selected_model, display_names, 29),
+            ("ACTIVITY FILTER", self.selected_activity, ["All activities", *LABELS], 23),
+        ]):
+            column = tk.Frame(bar, bg=WHITE)
+            column.pack(side="left", padx=(0, 22))
+            self._label(column, label, 8, SUB, "bold").pack(anchor="w", pady=(0, 7))
+            combo = ttk.Combobox(column, textvariable=var, values=values,
+                                 width=width, state="readonly", style="Clean.TCombobox")
+            combo.pack(anchor="w")
+            if idx == 0:
+                self.model_combo = combo
             else:
-                st.session_state["demo_note"] = "No disagreements found within this filtered validation subset."
-    with b3:
-        position = st.slider("Validation window index within filter", 1, len(eligible), key=sample_key, value=1)
-    if "demo_note" in st.session_state:
-        st.caption(st.session_state["demo_note"])
+                self.activity_combo = combo
+                combo.bind("<<ComboboxSelected>>", self._activity_changed)
+        sample = tk.Frame(bar, bg=WHITE)
+        sample.pack(side="left", padx=(0, 14))
+        self._label(sample, "WINDOW #", 8, SUB, "bold").pack(anchor="w", pady=(0, 7))
+        self.sample_spin = tk.Spinbox(sample, from_=1, to=len(y_val), textvariable=self.position,
+                                      width=7, command=self._refresh_sample, font=(FONT, 11),
+                                      relief="solid", bd=1)
+        self.sample_spin.pack(anchor="w", ipady=4)
+        self.sample_spin.bind("<Return>", self._refresh_sample)
+        self.sample_spin.bind("<FocusOut>", self._refresh_sample)
+        actions = tk.Frame(controls, bg=WHITE)
+        actions.pack(fill="x", pady=(16, 0))
+        self.random_btn = self._button(actions, "Random window", self._random_sample)
+        self.random_btn.pack(side="left", padx=(0, 9))
+        self.pred_btn = self._button(actions, "Predict activity", lambda: self._infer(False), primary=True)
+        self.pred_btn.pack(side="left", padx=(0, 9))
+        self.all_btn = self._button(actions, "Compare all models", lambda: self._infer(True))
+        self.all_btn.pack(side="left")
+        self.sample_note = self._label(actions, "", 9, SUB)
+        self.sample_note.pack(side="right", padx=(8, 0))
 
-    selected_idx = int(eligible[position - 1])
-    window = X_val[selected_idx]
-    actual = int(y_val[selected_idx])
-    st.markdown(
-        f'<div class="har-ribbon">◉ VALIDATION WINDOW <b>#{selected_idx+1}</b> &nbsp;·&nbsp; '
-        f'Ground truth: <b>{safe(LABELS[actual])}</b> &nbsp;·&nbsp; '
-        f'128 time steps × 9 channels &nbsp;·&nbsp; 2.56 seconds</div>',
-        unsafe_allow_html=True,
-    )
-    st.write("")
-    try:
-        prediction_result(model_id, window, actual=actual)
-    except Exception as exc:
-        st.error(f"Model prediction failed: {exc}")
-        return
-    st.write("")
-    if st.button("⚡ Compare all available models on this exact window", use_container_width=True):
-        st.session_state["show_demo_comparison"] = not st.session_state.get("show_demo_comparison", False)
-    if st.session_state.get("show_demo_comparison"):
-        heading("Side-by-side inference", "All models see identical preprocessed input data.")
+        panels = tk.Frame(self.content, bg=BG)
+        panels.pack(fill="x")
+        sensor_card = self._card(panels)
+        sensor_card.pack(side="left", fill="both", expand=True, padx=(0, 12))
+        self._card_title(sensor_card, "Sensor signal preview", "Real normalized measurements for the selected validation window")
+        self.group = tk.StringVar(value="Body acceleration")
+        groups = ttk.Combobox(sensor_card, textvariable=self.group,
+                              values=("Body acceleration", "Body gyroscope", "Total acceleration"),
+                              state="readonly", width=24, style="Clean.TCombobox")
+        groups.pack(anchor="w", pady=(2, 10))
+        groups.bind("<<ComboboxSelected>>", self._refresh_sample)
+        self.signal_container = tk.Frame(sensor_card, bg=WHITE)
+        self.signal_container.pack(fill="both", expand=True)
+        result_card = self._card(panels)
+        result_card.pack(side="left", fill="both", expand=True)
+        self._card_title(result_card, "Prediction result", "Model output, confidence and ground truth")
+        self.result_container = tk.Frame(result_card, bg=WHITE)
+        self.result_container.pack(fill="both", expand=True)
+        self._label(self.result_container, "Select a window and press Predict activity.",
+                    10, SUB, wraplength=280, justify="left").pack(anchor="w", pady=30)
+
+        compare_card = self._card(self.content)
+        compare_card.pack(fill="x", pady=(14, 12))
+        self._card_title(compare_card, "Same-window model comparison",
+                         "Optional: evaluate every available model on the same 128 × 9 window.")
+        self.compare_container = tk.Frame(compare_card, bg=WHITE)
+        self.compare_container.pack(fill="x")
+        self._label(self.compare_container, "Click Compare all models to see actual predictions.",
+                    9, SUB).pack(anchor="w", pady=10)
+        self._activity_changed()
+
+    def _eligible(self):
+        _, y_val = self._val()
+        activity = self.selected_activity.get()
+        return np.arange(len(y_val)) if activity == "All activities" else np.flatnonzero(y_val == LABELS.index(activity))
+
+    def _activity_changed(self, _event=None):
+        self.position.set(1)
+        self._refresh_sample()
+
+    def _chosen(self):
+        eligible = self._eligible()
+        if len(eligible) == 0:
+            raise ValueError("No validation windows for this activity")
         try:
-            comparison_on_window(window, actual)
-        except Exception as exc:
-            st.error(f"Comparison failed: {exc}")
-    heading("Sensor signal explorer", "Three axes, 128 samples and no second normalization.")
-    group = st.radio("Sensor group", ["Body acceleration", "Body gyroscope", "Total acceleration"], horizontal=True)
-    figure(sensor_figure(window, group))
-    st.caption("The displayed signals are standardized using the statistics fitted on the training subjects only.")
+            pos = int(self.position.get())
+        except (tk.TclError, ValueError):
+            pos = 1
+        pos = min(max(1, pos), len(eligible))
+        self.position.set(pos)
+        self.sample_spin.configure(to=len(eligible))
+        return int(eligible[pos-1])
 
+    def _random_sample(self):
+        eligible = self._eligible()
+        if len(eligible):
+            self.position.set(random.randint(1, len(eligible)))
+            self._refresh_sample()
 
-def uploaded_prediction():
-    st.markdown(
-        '<div class="har-ribbon">📁 <b>Custom input:</b> upload only a compatible, '
-        'already-preprocessed numeric .npy window shaped (128, 9) or (N, 128, 9), '
-        'with the exact nine-channel order and training-fitted normalization. '
-        'Unprocessed phone recordings are not compatible with this model contract.</div>',
-        unsafe_allow_html=True,
-    )
-    st.write("")
-    accepted = st.checkbox("I confirm the array uses the exact channel order and existing train-fitted normalization.")
-    uploaded = st.file_uploader("Upload compatible .npy array", type=["npy"], accept_multiple_files=False)
-    if not uploaded:
-        return
-    if not accepted:
-        st.warning("Please confirm the preprocessing requirements before running inference.")
-        return
-    try:
-        batch = validate_windows(np.load(io.BytesIO(uploaded.getvalue()), allow_pickle=False))
-    except Exception as exc:
-        st.error(f"Invalid input array: {exc}")
-        return
-    st.success(f"Validated {len(batch)} normalized window(s) with shape {tuple(batch.shape[1:])}.")
-    chosen = st.number_input("Window number in uploaded array", min_value=1, max_value=int(len(batch)), value=1, step=1)
-    model_id = st.selectbox("Architecture", list(READY), format_func=lambda k: MODEL_META[k]["name"], key="upload_model")
-    window = batch[int(chosen)-1]
-    try:
-        prediction_result(model_id, window)
-    except Exception as exc:
-        st.error(f"Inference failed: {exc}")
-        return
-    if st.checkbox("Compare all available models on this uploaded window"):
+    def _refresh_sample(self, _event=None):
+        if self.processing:
+            return
         try:
-            comparison_on_window(window, None)
-        except Exception as exc:
-            st.error(f"Comparison failed: {exc}")
-    heading("Uploaded sensor traces")
-    group = st.radio("Sensor group", ["Body acceleration", "Body gyroscope", "Total acceleration"], horizontal=True, key="upload_group")
-    figure(sensor_figure(window, group))
+            idx = self._chosen()
+            x_val, y_val = self._val()
+            self._clear(self.signal_container)
+            self._chart(self.signal_container, signals(x_val[idx], self.group.get()))
+            self.sample_note.configure(text=f"True: {LABELS[int(y_val[idx])]} · sample #{idx+1}")
+        except (OSError, ValueError, tk.TclError) as exc:
+            self.sample_note.configure(text=f"Sample error: {exc}")
 
+    def _infer(self, all_models: bool):
+        if self.processing:
+            return
+        try:
+            idx = self._chosen()
+            x_val, y_val = self._val()
+            sample = x_val[idx].copy()
+            actual = int(y_val[idx])
+            key = self.selected_model.get()
+            model_id = next(k for k in self.available if MODEL_META[k][0] == key)
+            ids = [k for k in MODEL_ORDER if k in self.available] if all_models else [model_id]
+        except (OSError, ValueError, StopIteration, tk.TclError) as exc:
+            messagebox.showerror("Input problem", str(exc))
+            return
+        self.processing = True
+        self.pred_btn.configure(state="disabled")
+        self.all_btn.configure(state="disabled")
+        self.random_btn.configure(state="disabled")
+        self.model_combo.configure(state="disabled")
+        self.activity_combo.configure(state="disabled")
+        self.sample_spin.configure(state="disabled")
+        self._clear(self.result_container)
+        self._label(self.result_container, "Running model inference…", 10, TEAL, "bold").pack(
+            anchor="w", pady=25)
 
-def predictions():
-    st.markdown(
-        '<div class="har-eyebrow">Interactive inference lab</div>'
-        '<h1>See movement. <span style="color:#1fe6d7">Predict activity.</span></h1>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        '<div class="har-ribbon">This is <b>offline inference</b> on prerecorded inertial windows, '
-        'not webcam recognition or a live phone sensor feed. '
-        'Confidence is a softmax probability, not proof of correctness.</div>',
-        unsafe_allow_html=True,
-    )
-    if not READY:
-        st.warning("No trained model checkpoint exists locally. Expected saved_models/{id}.keras.")
-        return
-    tabs = st.tabs(["✦ Real validation window", "⇧ Compatible .npy upload"])
-    with tabs[0]:
-        validation_prediction()
-    with tabs[1]:
-        uploaded_prediction()
+        def worker():
+            try:
+                outputs = {mid: predict(mid, sample) for mid in ids}
+                self.tasks.put(("ok", (outputs, model_id, actual, idx)))
+            except Exception as exc:
+                self.tasks.put(("error", str(exc)))
 
+        threading.Thread(target=worker, daemon=True).start()
+        self.after(90, self._poll)
 
-def comparisons():
-    st.markdown('<div class="har-eyebrow">Benchmark laboratory</div><h1>Model <span style="color:#b78bff">Comparison</span></h1>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="har-ribbon">Every displayed score below is from the subject-disjoint '
-        '<b>validation split</b>. Old test results are intentionally ignored during tuning. '
-        'The leaderboard will include CNN after its validation run produces metrics_val.json.</div>',
-        unsafe_allow_html=True,
-    )
-    if not METRICS:
-        st.warning("No validation metrics found. Train the models to create results/<id>/metrics_val.json.")
-        return
-    heading("Head-to-head performance", "Macro F1 is the experiment-selection metric.")
-    a, b = st.columns([1.25, 1])
-    with a:
-        figure(comparison_figure(METRICS))
-    with b:
-        table = metric_table(METRICS)
-        st.dataframe(table, hide_index=True, use_container_width=True)
-        st.download_button("↓ Download validation results (CSV)", data=table.to_csv(index=False),
-                           file_name="har_validation_comparison.csv", mime="text/csv", use_container_width=True)
-        best = max(METRICS, key=lambda k: METRICS[k]["f1_macro"])
-        st.markdown(
-            f'<div class="har-panel"><div class="har-panel-title">✦ Best validation macro F1</div>'
-            f'<div class="har-pred-activity">{safe(MODEL_META[best]["short"])}</div>'
-            f'<div class="har-pred-confidence">{METRICS[best]["f1_macro"]:.2%}</div>'
-            f'<div class="har-panel-sub">Selection based on the validation set, not official test performance.</div></div>',
-            unsafe_allow_html=True,
-        )
-
-    heading("Inside each architecture", "Inspect confusion patterns, per-class scores, and training dynamics.")
-    selected = st.selectbox("Select model for detailed inspection", [k for k in MODEL_ORDER if k in METRICS],
-                            format_func=lambda k: MODEL_META[k]["name"], key="comparison_select")
-    metric = METRICS[selected]
-    cfg = model_config(selected)
-    p1, p2, p3, p4 = st.columns(4)
-    with p1:
-        st.metric("Validation accuracy", f'{metric["accuracy"]:.2%}')
-    with p2:
-        st.metric("Macro F1", f'{metric["f1_macro"]:.2%}')
-    with p3:
-        st.metric("Parameters", f'{parameter_count(selected):,}' if parameter_count(selected) else "—")
-    with p4:
-        secs = cfg.get("train_time_sec", cfg.get("runtime_seconds"))
-        st.metric("Training time", f"{float(secs):.1f}s" if secs is not None else "—")
-    c1, c2 = st.columns([1, 1])
-    with c1:
-        st.markdown("#### Confusion matrix · Validation")
-        figure(confusion_figure(metric))
-    with c2:
-        st.markdown("#### Per-class metrics · Validation")
-        frame = class_f1_table(metric)
-        frame[["Precision", "Recall", "F1"]] = 100 * frame[["Precision", "Recall", "F1"]]
-        st.dataframe(frame, hide_index=True, use_container_width=True)
-        errors = top_confusions(metric, limit=4)
-        if errors:
-            heading("Most frequent confusions")
-            for count, true, pred in errors:
-                st.markdown(f'<div class="har-step"><div class="har-step-desc">'
-                            f'<b style="color:#e5eeff">{safe(true)} → {safe(pred)}</b><br>'
-                            f'{count} validation windows</div></div>', unsafe_allow_html=True)
+    def _poll(self):
+        try:
+            status, payload = self.tasks.get_nowait()
+        except queue.Empty:
+            if self.winfo_exists():
+                self.after(90, self._poll)
+            return
+        self.processing = False
+        for widget in (self.pred_btn, self.all_btn, self.random_btn, self.sample_spin):
+            widget.configure(state="normal")
+        self.model_combo.configure(state="readonly")
+        self.activity_combo.configure(state="readonly")
+        if status == "error":
+            self._clear(self.result_container)
+            self._label(self.result_container, "Inference failed. See error details.", 10, "#a34141").pack(anchor="w")
+            messagebox.showerror("Inference error", payload)
         else:
-            st.success("No misclassifications in this validation confusion matrix.")
-    history = model_history(selected)
-    if history is not None:
-        heading("Learning curves", "Training and validation history from the saved experiment artifacts.")
-        metric_name = st.radio("Learning curve", ["accuracy", "loss"], horizontal=True)
-        figure(history_figure(history, metric_name))
-    else:
-        st.info("Training history not available for this model.")
-    st.caption("Training setups may differ in regularization and architecture; validation results quantify current experiments, not causality.")
+            outputs, selected, actual, idx = payload
+            self._show_result(outputs, selected, actual, idx)
 
+    def _show_result(self, outputs, selected, actual, idx):
+        self._clear(self.result_container)
+        first = outputs.get(selected) or next(iter(outputs.values()))
+        predicted_id = int(first["class_ids"][0])
+        predicted_name = LABELS[predicted_id]
+        confidence = float(first["confidence"][0])
+        correct = predicted_id == actual
+        self._label(self.result_container, "PREDICTED ACTIVITY", 8, SUB, "bold").pack(anchor="w")
+        self._label(self.result_container, predicted_name, 20, TEAL if correct else NAVY,
+                    "bold").pack(anchor="w", pady=(4, 5))
+        self._label(self.result_container, f"{confidence:.1%} confidence", 15, NAVY, "bold").pack(anchor="w")
+        self._label(self.result_container,
+                    f"Ground truth: {LABELS[actual]}  ·  {'Correct' if correct else 'Different prediction'}",
+                    9, TEAL if correct else "#b96a43").pack(anchor="w", pady=(7, 9))
+        self._chart(self.result_container, probabilities(first["probabilities"][0]))
+        self._clear(self.compare_container)
+        if len(outputs) > 1:
+            columns = ("Model", "Prediction", "Confidence", "Match")
+            tree = ttk.Treeview(self.compare_container, columns=columns, show="headings",
+                                height=len(outputs), style="Clean.Treeview")
+            for col in columns:
+                tree.heading(col, text=col)
+                tree.column(col, width=200 if col in ("Model", "Prediction") else 115,
+                            anchor="w", stretch=True)
+            for model_id in MODEL_ORDER:
+                if model_id not in outputs:
+                    continue
+                output = outputs[model_id]
+                pred = int(output["class_ids"][0])
+                tree.insert("", "end", values=(
+                    MODEL_META[model_id][0], LABELS[pred], f'{float(output["confidence"][0]):.1%}',
+                    "Correct" if pred == actual else "Incorrect",
+                ), tags=("good",) if pred == actual else ("wrong",))
+            tree.tag_configure("good", foreground="#087b6d")
+            tree.tag_configure("wrong", foreground="#af614a")
+            tree.pack(fill="x", pady=8)
+        else:
+            self._label(self.compare_container,
+                        f"Prediction generated for validation sample #{idx+1}. "
+                        "Click Compare all models to see the other architectures.",
+                        9, SUB).pack(anchor="w", pady=10)
 
-def dataset_explorer():
-    st.markdown('<div class="har-eyebrow">Data intelligence</div><h1>Explore the <span style="color:#1de1d4">signals.</span></h1>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="har-ribbon">UCI HAR smartphones dataset · 30 participants · 50 Hz · '
-        '50% overlapping windows · nine inertial channels. '
-        'Training/validation subjects are disjoint; the official nine-subject test set stays held out.</div>',
-        unsafe_allow_html=True,
-    )
-    c1,c2,c3,c4=st.columns(4)
-    with c1: kpi("FULL DATASET", "10,299", "Documented UCI HAR windows")
-    with c2: kpi("WINDOW LENGTH", "2.56 s", "128 samples at 50 Hz", "purple")
-    with c3: kpi("SENSOR CHANNELS", "09", "Acceleration + gyroscope", "blue")
-    with c4: kpi("ACTIVITY LABELS", "06", "Walking to laying", "gold")
+    def _comparison_page(self):
+        self.metrics = validation_metrics()
+        self._intro("Model comparison",
+                    "Compare training experiments using the same subject-disjoint validation split.")
+        self._warn(self.content, "Validation metrics only. Final test accuracy is kept separate for the frozen evaluation.")
+        if not self.metrics:
+            self._warn(self.content,
+                       "No local metrics_val.json files yet. Train the models on the processed data first.")
+            return
+        summary = self._card(self.content)
+        summary.pack(fill="x")
+        self._card_title(summary, "Validation leaderboard", "Accuracy and macro F1 are calculated over 1,473 validation windows.")
+        self._chart(summary, model_comparison(self.metrics))
+        self._section(self.content, "Detailed results")
+        tabcard = self._card(self.content)
+        tabcard.pack(fill="x", pady=(0, 12))
+        cols = ("Model", "Accuracy", "Macro F1", "Macro Precision", "Parameters")
+        tree = ttk.Treeview(tabcard, columns=cols, show="headings",
+                            height=len(self.metrics), style="Clean.Treeview")
+        for col in cols:
+            tree.heading(col, text=col)
+            tree.column(col, width=170, stretch=True, anchor="w")
+        for key in MODEL_ORDER:
+            if key not in self.metrics:
+                continue
+            metric = self.metrics[key]
+            count = model_parameters(key)
+            tree.insert("", "end", values=(MODEL_META[key][0],
+                        format_pct(metric["accuracy"]), format_pct(metric["f1_macro"]),
+                        format_pct(metric["precision_macro"]), f"{count:,}" if count else "—"))
+        tree.pack(fill="x")
+        selector = tk.Frame(self.content, bg=BG)
+        selector.pack(fill="x", pady=(8, 12))
+        self._label(selector, "Inspect model:", 10, NAVY, "bold").pack(side="left", padx=(0, 10))
+        display = [MODEL_META[k][0] for k in MODEL_ORDER if k in self.metrics]
+        self.detail_var = tk.StringVar(value=display[0])
+        self.detail_combo = ttk.Combobox(selector, textvariable=self.detail_var,
+                                          values=display, state="readonly", width=32,
+                                          style="Clean.TCombobox")
+        self.detail_combo.pack(side="left")
+        self.detail_combo.bind("<<ComboboxSelected>>", lambda _e: self._detail())
+        self.detail_host = tk.Frame(self.content, bg=BG)
+        self.detail_host.pack(fill="both", expand=True)
+        self._detail()
 
-    try:
-        train_x, train_y = training_data()
-        val_x, val_y = validation_data()
-    except (OSError, ValueError) as exc:
-        st.error(f"Processed training/validation data missing: {exc}. Run preprocessing locally.")
-        return
+    def _detail(self):
+        self._clear(self.detail_host)
+        model_id = next(k for k in self.metrics if MODEL_META[k][0] == self.detail_var.get())
+        row = tk.Frame(self.detail_host, bg=BG)
+        row.pack(fill="x")
+        c1 = self._card(row)
+        c1.pack(side="left", fill="both", expand=True, padx=(0, 12))
+        self._card_title(c1, "Confusion matrix", "True class (rows) × predicted class (columns)")
+        self._chart(c1, confusion(self.metrics[model_id]["confusion_matrix"]))
+        c2 = self._card(row)
+        c2.pack(side="left", fill="both", expand=True)
+        self._card_title(c2, "Learning curves", "Training and validation accuracy")
+        history = model_history(model_id)
+        if history is not None:
+            self._chart(c2, learning_curves(history))
+        else:
+            self._label(c2, "Training history not available locally.", 10, SUB).pack(pady=25)
 
-    heading("Subject-safe data split", "The official test set is not loaded on this page.")
-    a,b,c=st.columns(3)
-    with a: st.metric("Training · 17 subjects", f"{len(train_y):,} windows")
-    with b: st.metric("Validation · 4 subjects", f"{len(val_y):,} windows")
-    with c: st.metric("Official test · 9 subjects", "2,947 windows")
-    left,right=st.columns([1.1,1])
-    with left:
-        heading("Class distribution", "Training + validation windows only (not test).")
-        combined = np.concatenate((train_y,val_y))
-        figure(distribution_figure(combined))
-    with right:
-        heading("Preprocessing workflow")
-        panel("01 / Subject grouping", "Training: 17 subjects · Validation: 4 different subjects. No subject appears in both splits.")
-        panel("02 / Channel-wise normalization", "Per-channel mean and standard deviation fitted on training windows only; applied unchanged to validation.")
-        panel("03 / Model-ready tensors", "Each 2.56-second window becomes float32 (128, 9). Labels are integers 0–5.")
-    heading("Explore a real validation window")
-    selected_activity = st.selectbox("Choose activity", LABELS, key="data_activity")
-    eligible = np.flatnonzero(val_y == LABELS.index(selected_activity))
-    if not len(eligible):
-        st.warning("No samples for this class.")
-        return
-    sample_num = st.slider("Example window", 1, len(eligible), key=f"data_index_{LABELS.index(selected_activity)}")
-    window = val_x[int(eligible[sample_num-1])]
-    group = st.radio("Channels to visualize", ["Body acceleration", "Body gyroscope", "Total acceleration"], horizontal=True, key="data_group")
-    figure(sensor_figure(window, group))
-
-    normal_file = ROOT / "data/processed/normalization.npz"
-    if normal_file.exists():
+    def _dataset_page(self):
+        self._intro("Dataset explorer", "Understand the signals and preprocessing behind every prediction.")
+        self._warn(self.content, "Only train and validation tensors are loaded here. Official test samples stay held out.")
         try:
-            with np.load(normal_file, allow_pickle=False) as stats:
-                mean = np.asarray(stats["mean"]).reshape(-1)
-                std = np.asarray(stats["std"]).reshape(-1)
-            if len(mean) == 9 and len(std) == 9:
-                with st.expander("🔬 Training-fitted normalization statistics"):
-                    df = pd.DataFrame({"Sensor channel": CHANNELS, "Training mean": mean, "Training std": std})
-                    st.dataframe(df, hide_index=True, use_container_width=True)
-        except (OSError, KeyError, ValueError) as exc:
-            st.caption(f"Normalization statistics could not be read: {exc}")
+            x_train, y_train = dataset("train")
+            x_val, y_val = self._val()
+        except (OSError, ValueError) as exc:
+            self._warn(self.content, f"Processed dataset unavailable: {exc}")
+            return
+        row = tk.Frame(self.content, bg=BG)
+        row.pack(fill="x", pady=(0, 14))
+        self._kpi(row, "Training", f"{len(y_train):,}", "17 subjects")
+        self._kpi(row, "Validation", f"{len(y_val):,}", "4 unseen subjects")
+        self._kpi(row, "Final test", f"{DOCUMENTED_TEST_COUNT:,}", "9 official subjects · held out")
+        plot = self._card(self.content)
+        plot.pack(fill="x")
+        self._card_title(plot, "Activity distribution", "Train and validation data only")
+        self._chart(plot, distribution(np.concatenate([y_train, y_val])))
+        self._section(self.content, "A closer look at the signals")
+        sample_card = self._card(self.content)
+        sample_card.pack(fill="x", pady=(0, 12))
+        top = tk.Frame(sample_card, bg=WHITE)
+        top.pack(fill="x")
+        self._label(top, "Sample class", 9, SUB, "bold").pack(side="left", padx=(0, 10))
+        sample_activity = tk.StringVar(value=LABELS[0])
+        choose = ttk.Combobox(top, textvariable=sample_activity, values=LABELS,
+                               state="readonly", width=23, style="Clean.TCombobox")
+        choose.pack(side="left")
+        chart_host = tk.Frame(sample_card, bg=WHITE)
+        chart_host.pack(fill="x", pady=(10, 0))
 
-    heading("Exploratory data analysis")
-    eda_paths = [
-        ("Walking · sample sensor trace", ROOT/"results/eda/walking.png"),
-        ("Standing · sample sensor trace", ROOT/"results/eda/standing.png"),
-        ("Body acceleration RMS · original EDA", ROOT/"results/eda/activity_rms_boxplot.png"),
-    ]
-    visible = [(label,path) for label,path in eda_paths if path.is_file()]
-    if visible:
-        cols = st.columns(min(2,len(visible)))
-        for i,(label,path) in enumerate(visible):
-            with cols[i%len(cols)]:
-                st.image(str(path), caption=label, use_column_width=True)
-    else:
-        st.caption("Optional EDA figures are not available in results/eda/.")
-    st.markdown(
-        '<div class="har-ribbon">The body-acceleration RMS is an <b>EDA descriptor only</b>; '
-        'the four neural networks receive all nine normalized time-series channels, '
-        'not this scalar feature.</div>',
-        unsafe_allow_html=True,
-    )
+        def update_chart(_event=None):
+            self._clear(chart_host)
+            matches = np.flatnonzero(y_val == LABELS.index(sample_activity.get()))
+            if len(matches):
+                self._chart(chart_host, signals(x_val[int(matches[0])], "Body acceleration"))
 
+        choose.bind("<<ComboboxSelected>>", update_chart)
+        update_chart()
+        method = self._card(self.content)
+        method.pack(fill="x")
+        self._card_title(method, "Preprocessing in the project")
+        for s in [
+            "• 128 samples per window at 50 Hz (2.56 seconds).",
+            "• Nine inertial channels: total_acc, body_acc, body_gyro (x, y, z each).",
+            "• Validation subjects are separate from training subjects.",
+            "• Per-channel mean and standard deviation fitted on training data only.",
+            "• No re-normalization of already processed samples during inference.",
+        ]:
+            self._label(method, s, 10, TEXT).pack(anchor="w", pady=4)
 
-def project_methods():
-    st.markdown('<div class="har-eyebrow">Under the hood</div><h1>Built with <span style="color:#1ee8d7">scientific discipline.</span></h1>', unsafe_allow_html=True)
-    heading("The activity recognition task")
-    panel(
-        "Six activities · Nine inertial channels",
-        "Identify Walking, Walking Upstairs, Walking Downstairs, Sitting, Standing or Laying "
-        "from 2.56-second smartphone inertial windows (128 time steps × 9 channels). "
-        "A single window is classified into six softmax probabilities."
-    )
-    heading("Architectures and roles")
-    for model_id in MODEL_ORDER:
-        meta = MODEL_META[model_id]
-        availability = badge("Trained checkpoint available") if model_id in READY else badge("Pending saved checkpoint", "pending")
-        panel(meta["name"], f'{availability}<div style="margin-top:.6rem">{safe(meta["summary"])}</div>')
-    heading("Evaluation protocol")
-    for num,title,desc in [
-        ("01","Disjoint subjects","Train on 17 subjects, validate on 4 distinct subjects, hold out 9 official test subjects."),
-        ("02","Leakage-safe normalization","Fit mean and standard deviation only on training windows, re-use them for all splits."),
-        ("03","Controlled model selection","Seed 42, Adam, early stopping; choose configurations using validation macro F1."),
-        ("04","Frozen-model test","Use the official test split only at the end, after architectures and settings are fixed."),
-    ]:
-        st.markdown(
-            f'<div class="har-step"><div class="har-step-num">{num}</div><div>'
-            f'<div class="har-step-title">{safe(title)}</div>'
-            f'<div class="har-step-desc">{safe(desc)}</div></div></div>',
-            unsafe_allow_html=True,
-        )
-    heading("What the demo can and cannot do")
-    l,r=st.columns(2)
-    with l:
-        panel("✓ Supported", "Load saved Keras models, classify real normalized validation windows, "
-              "compare models on identical input, inspect probabilities, plot signals, "
-              "and accept correctly preprocessed .npy windows.")
-    with r:
-        panel("✕ Not claimed", "Real-time phone sensing, video-based pose recognition, automatic "
-              "normalization of unknown sensor formats, guaranteed calibrated confidence, "
-              "or final test performance before the team freezes its configurations.")
-    st.markdown(
-        '<p class="har-soft">Dataset reference: '
-        '<a href="https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones" target="_blank">'
-        'UCI Human Activity Recognition Using Smartphones</a>.</p>',
-        unsafe_allow_html=True,
-    )
+    def _about_page(self):
+        self._intro("Project & methodology", "The research design behind the HAR prediction system.")
+        self._warn(self.content, "This is a prerecorded-sensor classification system, not live camera recognition.")
+        parts = [
+            ("01", "The problem", "Classify walking, walking upstairs, walking downstairs, sitting, standing or laying "
+             "using 128 time steps from nine accelerometer and gyroscope channels."),
+            ("02", "Data preparation", "UCI HAR contains 10,299 windows. Split subjects into train (17), validation (4) "
+             "and official test (9). Fit normalization on training only."),
+            ("03", "Our experiments", "Compare CNN, LSTM, CNN-LSTM and an improved CNN-BiLSTM. "
+             "Use the same prepared signals and evaluate on the same validation windows."),
+            ("04", "Scientific evaluation", "Select architectures and settings using validation macro F1. "
+             "Keep final test metrics separate until the choices are frozen."),
+            ("05", "What the demo proves", "Each displayed activity prediction comes from a real saved Keras model. "
+             "A softmax confidence score is not the same as whole-dataset accuracy."),
+        ]
+        for num, title, desc in parts:
+            row = self._card(self.content)
+            row.pack(fill="x", pady=(0, 10))
+            numlabel = self._label(row, num, 16, TEAL, "bold")
+            numlabel.pack(side="left", padx=(0, 20))
+            column = tk.Frame(row, bg=WHITE)
+            column.pack(side="left", fill="x", expand=True)
+            self._label(column, title, 12, NAVY, "bold").pack(anchor="w")
+            self._label(column, desc, 10, SUB, wraplength=720,
+                        justify="left").pack(anchor="w", pady=(5, 0))
 
 
-page = sidebar()
-if page.endswith("Overview"):
-    overview()
-elif "Prediction" in page:
-    predictions()
-elif "Comparison" in page:
-    comparisons()
-elif "Dataset" in page:
-    dataset_explorer()
-else:
-    project_methods()
+def main():
+    app = HARStudio()
+    app.mainloop()
 
-st.markdown(
-    '<div class="har-footer">HAR INTELLIGENCE &nbsp;·&nbsp; HUMAN ACTIVITY RECOGNITION '
-    '&nbsp;·&nbsp; UCI HAR RESEARCH DEMONSTRATION &nbsp;·&nbsp; VALIDATION-ONLY WORKSPACE</div>',
-    unsafe_allow_html=True,
-)
+
+if __name__ == "__main__":
+    main()
