@@ -222,6 +222,11 @@ def main():
                 "best_val_loss": best_val_loss,
             }
 
+    if args.dummy:
+        print("[PASS] Improved model dummy forward/backward test completed.")
+        print("[INFO] Synthetic data results are not saved; real results are preserved.")
+        return
+
     pd.DataFrame(tuning_rows).to_csv(RESULTS_DIR / "tuning.csv", index=False)
 
     # Save best model & training history
