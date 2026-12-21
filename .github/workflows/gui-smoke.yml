@@ -1,4 +1,4 @@
-name: HAR GUI smoke checks
+name: HAR Desktop GUI checks
 
 on:
   push:
@@ -7,20 +7,21 @@ on:
     branches: [main]
 
 jobs:
-  gui-smoke:
+  tkinter-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install GUI helper dependencies
+      - name: Install native display and light GUI dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install numpy==1.26.4 pandas==2.2.2 matplotlib==3.9.2 streamlit==1.39.0
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb python3-tk
+          python -m pip install numpy==1.26.4 pandas==2.2.2 matplotlib==3.9.2
       - name: Check Python syntax
         run: python -m compileall -q gui training tests
-      - name: Run GUI contract tests
+      - name: Check data contracts and charts
         run: python -m unittest tests.gui_smoke_test -v
-      - name: Render each Streamlit page
-        run: python -m unittest tests.gui_app_smoke_test -v
+      - name: Open Tkinter window and navigate all pages
+        run: xvfb-run -a python -m unittest tests.gui_app_smoke_test -v
