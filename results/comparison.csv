@@ -1,0 +1,2 @@
+Model,Split,Accuracy,Precision Macro,Recall Macro,F1 Macro,Total Params,Train Time (s)
+Improved CNN-BiLSTM,test,0.9114,0.9143,0.9129,0.9114,152262,30.62
