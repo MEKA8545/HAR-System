@@ -65,7 +65,7 @@ def plot_curves(history):
         plt.close()
 
 
-def plot_confusion_matrix(matrix):
+def plot_confusion_matrix(matrix, split):
     plt.figure(figsize=(8, 6))
     sns.heatmap(
         matrix,
@@ -78,11 +78,11 @@ def plot_confusion_matrix(matrix):
     plt.xlabel("Predicted")
     plt.ylabel("True")
     plt.tight_layout()
-    plt.savefig(RESULTS / "confusion_matrix.png", dpi=150)
+    plt.savefig(RESULTS / f"confusion_matrix_{split}.png", dpi=150)
     plt.close()
 
 
-def write_error_analysis(metrics):
+def write_error_analysis(metrics, split):
     labels = CONFIG["labels"]
     matrix = metrics["confusion_matrix"]
     errors = sorted(
@@ -103,15 +103,17 @@ def write_error_analysis(metrics):
         "| --- | --- | --- |",
         *(f"| {true} | {predicted} | {count} |" for count, true, predicted in errors[:5]),
     ]
-    (RESULTS / "error_analysis.md").write_text("\n".join(lines) + "\n")
+    (RESULTS / f"error_analysis_{split}.md").write_text("\n".join(lines) + "\n")
 
 
 def report(model, split):
     x, y = load_split(split)
     metrics = evaluate(y, model.predict(x, verbose=0), split=split)
-    save_metrics(metrics, RESULTS / "metrics.json")
-    plot_confusion_matrix(metrics["confusion_matrix"])
-    write_error_analysis(metrics)
+    save_metrics(metrics, RESULTS / f"metrics_{split}.json")
+    if split == "test":
+        save_metrics(metrics, RESULTS / "metrics.json")
+    plot_confusion_matrix(metrics["confusion_matrix"], split)
+    write_error_analysis(metrics, split)
     print(f"{split}: accuracy={metrics['accuracy']:.4f} macro_f1={metrics['f1_macro']:.4f}")
     return metrics
 
@@ -170,10 +172,10 @@ def train():
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="CNN-LSTM train/validation or final test")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dummy", action="store_true")
-    group.add_argument("--test", action="store_true")
+    group.add_argument("--test", action="store_true", help="Evaluate saved model on final test after freeze")
     args = parser.parse_args()
 
     if args.dummy:
