@@ -68,29 +68,35 @@ def probabilities(probs: np.ndarray):
 
 
 def model_comparison(metrics: dict[str, dict]):
-    fig, ax = canvas_fig(5.25, 3.3)
+    """Compact dot plot, with a clearly disclosed zoomed axis."""
+    fig, ax = canvas_fig(5.1, 2.8)
     keys = [model_id for model_id in MODEL_ORDER if model_id in metrics]
     if not keys:
         ax.text(.5, .5, "No local validation metrics yet", transform=ax.transAxes,
                 ha="center", va="center", color=MUTED)
         return fig
     y = np.arange(len(keys))
-    vals_acc = [100 * metrics[key]["accuracy"] for key in keys]
-    vals_f1 = [100 * metrics[key]["f1_macro"] for key in keys]
-    ax.barh(y - .16, vals_acc, height=.29, color="#91c6c3", label="Accuracy")
-    ax.barh(y + .16, vals_f1, height=.29, color=TEAL, label="Macro F1")
-    ax.set_yticks(y, [MODEL_META[key][0] for key in keys], color=INK, fontsize=9)
+    acc = [100 * metrics[key]["accuracy"] for key in keys]
+    f1 = [100 * metrics[key]["f1_macro"] for key in keys]
+    left = max(0, min(90, min(acc + f1) - 4))
+    ax.grid(axis="x", color=GRID, linewidth=.8)
+    for i, (a, b) in enumerate(zip(acc, f1)):
+        ax.plot([a, b], [i, i], color="#9abdb8", linewidth=2.5, zorder=2)
+        ax.scatter(a, i - .10, s=55, color=BLUE, edgecolor=WHITE,
+                   linewidth=1.2, zorder=3, label="Accuracy" if i == 0 else None)
+        ax.scatter(b, i + .10, s=55, color=TEAL, edgecolor=WHITE,
+                   linewidth=1.2, zorder=3, label="Macro F1" if i == 0 else None)
+        ax.text(101.2, i, f"{a:.1f} / {b:.1f}", va="center",
+                fontsize=8, color=INK)
+    ax.set_yticks(y, [MODEL_META[key][0] for key in keys], color=INK, fontsize=8.5)
     ax.tick_params(axis="y", length=0)
     ax.invert_yaxis()
-    ax.set_xlim(0, 108)
-    ax.set_xlabel("Validation score (%)", fontsize=9, color=MUTED)
-    ax.legend(loc="lower right", frameon=False, fontsize=9)
-    for i, (a, b) in enumerate(zip(vals_acc, vals_f1)):
-        ax.text(a + .7, i - .16, f"{a:.1f}", va="center", color=INK, fontsize=8)
-        ax.text(b + .7, i + .16, f"{b:.1f}", va="center", color=TEAL, fontsize=8)
-    fig.tight_layout(pad=1.2)
+    ax.set_xlim(left, 111)
+    ax.set_xticks(np.linspace(left, 100, 5))
+    ax.set_xlabel(f"Validation score (%) · zoomed axis from {left:.0f}%", fontsize=8, color=MUTED)
+    ax.legend(frameon=False, fontsize=8, loc="lower right", ncol=2)
+    fig.tight_layout(pad=1.3)
     return fig
-
 
 def distribution(y_values: np.ndarray):
     fig, ax = canvas_fig(7.1, 3.4)
