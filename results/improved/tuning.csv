@@ -1,0 +1,4 @@
+trial,conv_filters,kernel_size,lstm_units,dropout_rate,l2_reg,learning_rate,use_bidirectional,params,train_time_sec,val_accuracy,val_loss,val_f1_macro
+bilstm_k3_u64_d04,"[64, 128]",3,64,0.4,0.0001,0.001,True,134726,37.79,0.9701,0.155,0.9707
+bilstm_k5_u64_d04,"[64, 128]",5,64,0.4,0.0001,0.001,True,152262,30.62,0.979,0.1251,0.9797
+bilstm_k3_u96_d05,"[64, 128]",3,96,0.5,0.0001,0.001,True,212806,33.67,0.9728,0.129,0.9722
