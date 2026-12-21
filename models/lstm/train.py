@@ -1,9 +1,9 @@
 """Training, evaluation, and artifact generation for the LSTM baseline.
 
 Run from repository root:
-    python -m models.lstm.train              # real training + test evaluation
+    python -m models.lstm.train              # real training and validation only
     python -m models.lstm.train --dummy      # dummy forward-pass + smoke training only
-    python -m models.lstm.train --skip-test  # train/val only (if freezing configs first)
+    python -m models.lstm.train --eval-test  # final test, only after model is frozen
 """
 
 from __future__ import annotations
@@ -309,7 +309,7 @@ def generate_error_analysis(
     (out_dir / "error_analysis.md").write_text("\n".join(lines), encoding="utf-8")
 
 
-def train_and_evaluate(skip_test: bool = False) -> None:
+def train_and_evaluate(eval_test: bool = False) -> None:
     # Checklist: dummy forward-pass verified before real data
     verify_dummy_forward_pass()
 
@@ -430,20 +430,25 @@ def train_and_evaluate(skip_test: bool = False) -> None:
         json.dumps(config, indent=2), encoding="utf-8"
     )
 
-    if skip_test:
-        print("[info] --skip-test set; test evaluation skipped.")
+    # Record validation metrics for the common comparison protocol.
+    from evaluation.metrics import evaluate, save_metrics
+    val_prob = model.predict(X_val, batch_size=BATCH_SIZE, verbose=0)
+    val_metrics = evaluate(y_val, val_prob, split="val")
+    save_metrics(val_metrics, RESULTS_DIR / "metrics_val.json")
+    print(f"[val] accuracy={val_metrics['accuracy']:.4f}, macro_F1={val_metrics['f1_macro']:.4f}")
+
+    if not eval_test:
+        print("[info] Test set untouched. Use --eval-test only after configurations are frozen.")
         return
 
     # Final test evaluation using restored best validation weights
     y_prob = model.predict(X_test, batch_size=BATCH_SIZE, verbose=0)
     y_pred = np.argmax(y_prob, axis=1).astype(np.int64)
 
-    metrics = evaluate_predictions(y_test, y_pred)
-    metrics["split"] = "test"
+    metrics = evaluate(y_test, y_prob, split="test")
 
-    (RESULTS_DIR / "metrics.json").write_text(
-        json.dumps(metrics, indent=2), encoding="utf-8"
-    )
+    save_metrics(metrics, RESULTS_DIR / "metrics.json")
+    save_metrics(metrics, RESULTS_DIR / "metrics_test.json")
     save_confusion_matrix_plot(metrics["confusion_matrix"], RESULTS_DIR)
     generate_error_analysis(metrics, y_test, y_pred, RESULTS_DIR)
 
@@ -462,9 +467,9 @@ def parse_args() -> argparse.Namespace:
         help="Run dummy forward-pass and short synthetic smoke test only",
     )
     p.add_argument(
-        "--skip-test",
+        "--eval-test",
         action="store_true",
-        help="Train/validate and save artifacts without evaluating test split yet",
+        help="Run final test after model settings have been frozen",
     )
     return p.parse_args()
 
@@ -474,4 +479,4 @@ if __name__ == "__main__":
     if args.dummy:
         run_dummy_smoke_test()
     else:
-        train_and_evaluate(skip_test=args.skip_test)
+        train_and_evaluate(eval_test=args.eval_test)
