@@ -42,8 +42,11 @@ class HARStudio(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("HAR Studio  |  Human Activity Recognition")
-        self.geometry("1280x820")
-        self.minsize(1080, 690)
+        screen_w, screen_h = self.winfo_screenwidth(), self.winfo_screenheight()
+        width = min(1260, max(980, screen_w - 90))
+        height = min(770, max(630, screen_h - 105))
+        self.geometry(f"{width}x{height}")
+        self.minsize(980, 630)
         self.configure(bg=BG)
 
         self.available = available_models()
