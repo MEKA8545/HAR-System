@@ -136,7 +136,7 @@ def run_final(paths: dict[str, Path]) -> None:
         print(f"  Accuracy = {score['accuracy']:.4%} | Macro F1 = {score['f1_macro']:.4%}")
 
     # Save after ALL four evaluations succeed, so no incomplete comparison.
-    OUT_DIR.mkdir(parents=True, exist_ok=False)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     for model_id, report in reports.items():
         (OUT_DIR / f"metrics_{model_id}.json").write_text(
             json.dumps(report, indent=2), encoding="utf-8"
