@@ -18,7 +18,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb python3-tk
-          python -m pip install numpy==1.26.4 pandas==2.2.2 matplotlib==3.9.2
+          python -m pip install numpy==1.26.4 pandas==2.2.2 matplotlib==3.9.2 scikit-learn==1.5.2
       - name: Check Python syntax
         run: python -m compileall -q gui training tests
       - name: Check data contracts and charts
