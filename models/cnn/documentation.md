@@ -83,12 +83,12 @@ No additional preprocessing is performed by the CNN training script.
 - Macro F1: 97.47%
 - Selected epoch: 6
 
-### Final Test Results
+### Earlier Test Run (not used for model selection)
 
-- Accuracy: 93.72%
-- Macro F1: 93.78%
+- Reported accuracy: 93.72%
+- Reported macro F1: 93.78%
 
-These results were obtained using the saved CNN checkpoint and the project's provided validation and test splits.
+These figures came from Amr's separate run. We have **not** imported the test metrics into the integration leaderboard. The team should evaluate all four frozen checkpoints using the same official test set at the end of the project, rather than using these earlier test results for tuning.
 
 ## 8. Output Files
 
