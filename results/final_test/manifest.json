@@ -1,0 +1,23 @@
+{
+  "purpose": "One-time evaluation of four frozen trained checkpoints",
+  "timestamp_utc": "2026-12-22T02:25:18.867882+00:00",
+  "split": "test",
+  "n_samples": 2947,
+  "input_shape": [
+    128,
+    9
+  ],
+  "num_classes": 6,
+  "source_files_sha256": {
+    "X_test.npy": "bd66d54af15aaa4c7f9309736258e26b341fec16935ef86cd252dbc2d414d40c",
+    "y_test.npy": "9d5716efc052eef2d1d70f8305288a38d6b2eaa0f3a3a5d7c28442ed41e6d31f"
+  },
+  "checkpoint_files_sha256": {
+    "cnn": "c2148ec949bbc458775aca1c7279d4652f872ac4fa02ef9c1a484611c035e186",
+    "lstm": "7f7ff081b28457e9a5c09ba11537dd975d7e846954671fcfcfedd490bc80bb78",
+    "cnn_lstm": "42b723ef781717c00d5b6f4b820d5359d505ef09ec61063910e29606e5a34c9a",
+    "improved": "f592f3b3ca1324451b813e3063a21069f771c7431896c3f2ac3836039718b6b7"
+  },
+  "normalization": "Already applied by shared train-fitted preprocessing",
+  "note": "No training or hyperparameter selection performed on test data."
+}
