@@ -81,8 +81,8 @@ def check_readiness() -> dict[str, Path]:
 def save_chart(rows: list[dict], path: Path) -> None:
     labels = [row["Model"] for row in rows]
     ys = np.arange(len(rows))
-    acc = [100.0 * row["Accuracy"] for row in rows]
-    f1 = [100.0 * row["F1 Macro"] for row in rows]
+    acc = [100.0 * float(row["Accuracy"]) for row in rows]
+    f1 = [100.0 * float(row["F1 Macro"]) for row in rows]
     fig, ax = plt.subplots(figsize=(9, 4.5), facecolor="white")
     ax.set_facecolor("white")
     ax.barh(ys - .16, acc, height=.30, color="#46799e", label="Accuracy")
