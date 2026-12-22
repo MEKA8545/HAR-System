@@ -29,9 +29,9 @@ from training.inference import available_models, predict
 BG = "#f4f7fa"
 WHITE = "#ffffff"
 NAVY = "#172d3d"
-TEXT = "#213449"
-SUB = "#6c7c8d"
-BORDER = "#e3e9ef"
+TEXT = "#1f3243"
+SUB = "#4d6172"
+BORDER = "#d7e2e9"
 TEAL = "#078f83"
 TEAL_PALE = "#e3f5f1"
 BLUE_PALE = "#e9f2fa"
@@ -68,10 +68,10 @@ class HARStudio(tk.Tk):
                         background=WHITE, foreground=TEXT, arrowcolor=TEAL)
         style.map("Clean.TCombobox", fieldbackground=[("readonly", WHITE)],
                   foreground=[("readonly", TEXT)])
-        style.configure("Clean.Treeview", font=(FONT, 10), rowheight=32,
+        style.configure("Clean.Treeview", font=(FONT, 10), rowheight=35,
                         background=WHITE, fieldbackground=WHITE, foreground=TEXT,
                         bordercolor=BORDER, borderwidth=0)
-        style.configure("Clean.Treeview.Heading", font=(FONT, 9, "bold"),
+        style.configure("Clean.Treeview.Heading", font=(FONT, 10, "bold"),
                         background="#f0f5f8", foreground=NAVY, padding=8)
         style.map("Clean.Treeview", background=[("selected", TEAL_PALE)],
                   foreground=[("selected", NAVY)])
@@ -99,7 +99,7 @@ class HARStudio(tk.Tk):
     def _card_title(self, parent, title, note=""):
         self._label(parent, title, size=12, color=NAVY, weight="bold").pack(anchor="w")
         if note:
-            self._label(parent, note, size=9, color=SUB, wraplength=730,
+            self._label(parent, note, size=10, color=SUB, wraplength=730,
                         justify="left").pack(anchor="w", pady=(4, 10))
 
     def _build_shell(self):
@@ -110,9 +110,9 @@ class HARStudio(tk.Tk):
                  fg="#5be2c7", bg=NAVY).pack(anchor="w", padx=27, pady=(27, 0))
         self._label(sidebar, "HAR Studio", size=18, weight="bold", color=WHITE, bg=NAVY).pack(
             anchor="w", padx=27, pady=(0, 4))
-        self._label(sidebar, "ACTIVITY RECOGNITION", size=8, color="#a6c0ce",
+        self._label(sidebar, "ACTIVITY RECOGNITION", size=9, color="#c0d5df",
                     bg=NAVY).pack(anchor="w", padx=27, pady=(0, 36))
-        self._label(sidebar, "WORKSPACE", size=8, weight="bold", color="#90aab9",
+        self._label(sidebar, "WORKSPACE", size=9, weight="bold", color="#adc3d0",
                     bg=NAVY).pack(anchor="w", padx=27, pady=(0, 13))
         for page, symbol in [
             ("Overview", "▦"), ("Predict Activity", "◎"),
@@ -121,7 +121,7 @@ class HARStudio(tk.Tk):
         ]:
             btn = tk.Button(sidebar, text=f"  {symbol}   {page}",
                             font=(FONT, 10, "bold"), anchor="w",
-                            bg=NAVY, fg="#c1d5df", relief="flat", bd=0,
+                            bg=NAVY, fg="#e1edf1", relief="flat", bd=0,
                             activebackground="#284a58", activeforeground=WHITE,
                             cursor="hand2", padx=18, pady=13,
                             command=lambda name=page: self.show_page(name))
@@ -140,12 +140,8 @@ class HARStudio(tk.Tk):
         main.pack(side="left", fill="both", expand=True)
         top = tk.Frame(main, bg=BG, padx=32, pady=19)
         top.pack(fill="x")
-        self.page_title = self._label(top, "Overview", size=19, weight="bold", color=NAVY)
+        self.page_title = self._label(top, "Overview", size=20, weight="bold", color=NAVY)
         self.page_title.pack(side="left")
-        badge = tk.Frame(top, bg=TEAL_PALE, padx=12, pady=7)
-        badge.pack(side="right")
-        self._label(badge, "●  LOCAL ML DEMO", size=9, color="#006d62",
-                    weight="bold", bg=TEAL_PALE).pack()
         tk.Frame(main, bg=BORDER, height=1).pack(fill="x")
 
         self.scroll = tk.Canvas(main, bg=BG, highlightthickness=0, borderwidth=0)
@@ -168,12 +164,12 @@ class HARStudio(tk.Tk):
         block.pack(fill="x", pady=(20, 10))
         self._label(block, title, 14, NAVY, "bold").pack(anchor="w")
         if note:
-            self._label(block, note, 9, SUB).pack(anchor="w", pady=(4, 0))
+            self._label(block, note, 10, SUB).pack(anchor="w", pady=(4, 0))
         return block
 
     def _intro(self, title, desc):
         self._label(self.body, title, 22, NAVY, "bold").pack(anchor="w", pady=(2, 5))
-        self._label(self.body, desc, 10, SUB, wraplength=900,
+        self._label(self.body, desc, 11, SUB, wraplength=900,
                     justify="left").pack(anchor="w", pady=(0, 15))
 
     def _space(self, parent, height=12):
@@ -207,7 +203,7 @@ class HARStudio(tk.Tk):
         self.page_title.configure(text=page)
         for name, button in self.page_buttons.items():
             button.configure(bg="#2b4b58" if name == page else NAVY,
-                             fg=WHITE if name == page else "#c1d5df")
+                             fg=WHITE if name == page else "#e1edf1")
         self._clear(self.body)
         self.scroll.yview_moveto(0)
         content = tk.Frame(self.body, bg=BG, padx=30, pady=23)
@@ -227,7 +223,7 @@ class HARStudio(tk.Tk):
         card.pack(side="left", fill="both", expand=True, padx=(0, 10))
         self._label(card, label.upper(), 8, SUB, "bold").pack(anchor="w")
         self._label(card, str(value), 20, NAVY, "bold").pack(anchor="w", pady=(4, 2))
-        self._label(card, note, 9, TEAL).pack(anchor="w")
+        self._label(card, note, 9, TEAL, "bold").pack(anchor="w")
 
     def _overview(self):
         hero = tk.Frame(self.content, bg=NAVY, padx=27, pady=17)
@@ -493,13 +489,34 @@ class HARStudio(tk.Tk):
         predicted_name = LABELS[predicted_id]
         confidence = float(first["confidence"][0])
         correct = predicted_id == actual
-        self._label(self.result_container, "PREDICTED ACTIVITY", 8, SUB, "bold").pack(anchor="w")
-        self._label(self.result_container, predicted_name, 20, TEAL if correct else NAVY,
-                    "bold").pack(anchor="w", pady=(4, 5))
-        self._label(self.result_container, f"{confidence:.1%} confidence", 15, NAVY, "bold").pack(anchor="w")
-        self._label(self.result_container,
-                    f"Ground truth: {LABELS[actual]}  ·  {'Correct' if correct else 'Different prediction'}",
-                    9, TEAL if correct else "#b96a43").pack(anchor="w", pady=(7, 9))
+
+        # High-contrast outcome banner: clear even from a few metres away.
+        color = "#087f64" if correct else "#aa3841"
+        surface = "#d9f3e8" if correct else "#ffe5e6"
+        headline = "✓  CORRECT PREDICTION" if correct else "✕  INCORRECT PREDICTION"
+        banner = tk.Frame(self.result_container, bg=surface,
+                          highlightthickness=1, highlightbackground=color)
+        banner.pack(fill="x", pady=(3, 12))
+        self._label(banner, headline, 13, color, "bold", bg=surface).pack(
+            anchor="w", padx=13, pady=(10, 4))
+        self._label(
+            banner, f"Model: {MODEL_META[selected][0]}",
+            9, TEXT, bg=surface).pack(anchor="w", padx=13, pady=(0, 10))
+
+        details = tk.Frame(self.result_container, bg=WHITE)
+        details.pack(fill="x", pady=(0, 10))
+        left = tk.Frame(details, bg=WHITE)
+        left.pack(side="left", fill="x", expand=True)
+        self._label(left, "PREDICTED ACTIVITY", 9, SUB, "bold").pack(anchor="w")
+        self._label(left, predicted_name, 18, NAVY, "bold").pack(anchor="w", pady=(4, 2))
+        self._label(left, f"{confidence:.1%} confidence", 13, color, "bold").pack(anchor="w")
+        right = tk.Frame(details, bg=WHITE)
+        right.pack(side="left", fill="x", expand=True)
+        self._label(right, "ACTUAL ACTIVITY", 9, SUB, "bold").pack(anchor="w")
+        self._label(right, LABELS[actual], 14, NAVY, "bold").pack(anchor="w", pady=(4, 2))
+        self._label(right, f"Validation window #{idx+1}", 9, SUB).pack(anchor="w")
+
+        self._label(self.result_container, "CLASS PROBABILITIES", 9, SUB, "bold").pack(anchor="w")
         self._chart(self.result_container, probabilities(first["probabilities"][0]))
         self._clear(self.compare_container)
         if len(outputs) > 1:
@@ -517,16 +534,16 @@ class HARStudio(tk.Tk):
                 pred = int(output["class_ids"][0])
                 tree.insert("", "end", values=(
                     MODEL_META[model_id][0], LABELS[pred], f'{float(output["confidence"][0]):.1%}',
-                    "Correct" if pred == actual else "Incorrect",
+                    "✓ Correct" if pred == actual else "✕ Incorrect",
                 ), tags=("good",) if pred == actual else ("wrong",))
-            tree.tag_configure("good", foreground="#087b6d")
-            tree.tag_configure("wrong", foreground="#af614a")
+            tree.tag_configure("good", foreground="#087f64", font=(FONT, 10, "bold"))
+            tree.tag_configure("wrong", foreground="#aa3841", font=(FONT, 10, "bold"))
             tree.pack(fill="x", pady=8)
         else:
             self._label(self.compare_container,
                         f"Prediction generated for validation sample #{idx+1}. "
                         "Click Compare all models to see the other architectures.",
-                        9, SUB).pack(anchor="w", pady=10)
+                        10, SUB).pack(anchor="w", pady=10)
 
     def _comparison_page(self):
         self.metrics = validation_metrics()
