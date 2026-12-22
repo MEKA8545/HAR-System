@@ -1,31 +1,40 @@
-"""Quiet, presentation-ready Matplotlib figures embedded in Tkinter."""
+"""High-contrast, clean Matplotlib charts for HAR Studio's native Tkinter UI.
+
+Each plot is intentionally compact for a 1366x768 laptop display.
+Charts use genuine saved metrics or sensor arrays; never sample invented results.
+"""
 from __future__ import annotations
 
 import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator, PercentFormatter
+from matplotlib.colors import LinearSegmentedColormap
 
 from gui.core import CHANNELS, LABELS, MODEL_META, MODEL_ORDER, class_counts
 
-INK = "#213247"
-MUTED = "#748397"
-TEAL = "#008f87"
-BLUE = "#5285b5"
-PURPLE = "#9181b4"
-GOLD = "#d1a160"
+INK = "#172c3b"
+MUTED = "#465a6b"
+TEAL = "#087f79"
+TEAL_LIGHT = "#b3ded8"
+BLUE = "#3f729e"
+PURPLE = "#795b9f"
+AMBER = "#b8803d"
 PAPER = "#ffffff"
-GRID = "#e7edf3"
+GRID = "#dfe7ec"
+PALETTE = (TEAL, BLUE, PURPLE, AMBER, "#4a9cae", "#a56e85")
 
 
-def canvas_fig(width=7.6, height=3.2):
+def canvas_fig(width=5, height=3.0, *, grid_axis="y"):
     fig = Figure(figsize=(width, height), dpi=100, facecolor=PAPER)
     ax = fig.add_subplot(111)
     ax.set_facecolor(PAPER)
-    for spine in ("top", "right"):
-        ax.spines[spine].set_visible(False)
-    for spine in ("left", "bottom"):
-        ax.spines[spine].set_color(GRID)
-    ax.tick_params(labelcolor=MUTED, colors=GRID, labelsize=9)
-    ax.grid(axis="y", color=GRID, linewidth=.8)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color("#cfdae3")
+    ax.tick_params(axis="both", colors=MUTED, labelsize=9, length=0, pad=7)
+    if grid_axis:
+        ax.grid(axis=grid_axis, color=GRID, linewidth=.8)
     ax.set_axisbelow(True)
     return fig, ax
 
@@ -38,80 +47,98 @@ def signals(window: np.ndarray, mode="Body acceleration"):
     }
     if mode not in groups:
         raise ValueError("Unknown sensor group")
-    fig, ax = canvas_fig(4.55, 3.05)
-    t = np.arange(window.shape[0]) / 50
-    for idx, col in zip(groups[mode], (TEAL, BLUE, PURPLE)):
-        ax.plot(t, window[:, idx], label=CHANNELS[idx], color=col, linewidth=1.75)
-    ax.set_xlabel("Time (seconds)", color=MUTED, fontsize=9)
-    ax.set_ylabel("Normalized sensor value", color=MUTED, fontsize=9)
-    ax.legend(loc="upper right", frameon=False, fontsize=8, ncol=3)
-    fig.tight_layout(pad=1.4)
+    data = np.asarray(window)
+    if data.shape != (128, 9):
+        raise ValueError("Signal preview requires one (128, 9) window")
+    fig, ax = canvas_fig(4.55, 2.65)
+    t = np.arange(data.shape[0]) / 50.0
+    for idx, color in zip(groups[mode], (TEAL, BLUE, PURPLE)):
+        ax.plot(t, data[:, idx], label=CHANNELS[idx].rsplit("_", 1)[-1].upper() + " axis",
+                color=color, linewidth=1.85, alpha=.96)
+    ax.set_xlim(0, t[-1])
+    ax.set_xlabel("Time (seconds)", fontsize=9, color=MUTED, labelpad=8)
+    ax.set_ylabel("Normalized value", fontsize=9, color=MUTED)
+    ax.xaxis.set_major_locator(MaxNLocator(5))
+    ax.legend(loc="upper center", ncol=3, bbox_to_anchor=(.5, 1.16),
+              frameon=False, labelcolor=INK, fontsize=8.5)
+    fig.tight_layout(pad=1.35)
     return fig
 
 
 def probabilities(probs: np.ndarray):
-    values = np.asarray(probs, dtype=float)
-    fig, ax = canvas_fig(3.35, 3.05)
-    ax.grid(False)
-    y = np.arange(6)
-    bars = ax.barh(y, 100 * values, height=.57, color=[TEAL if i == int(np.argmax(values)) else "#a9c7d8" for i in range(6)])
-    ax.set_yticks(y, LABELS, fontsize=8.5, color=INK)
-    ax.tick_params(axis="y", length=0)
+    data = np.asarray(probs, dtype=float).reshape(-1)
+    if data.shape != (6,) or not np.isfinite(data).all():
+        raise ValueError("Expected 6 finite probabilities")
+    fig, ax = canvas_fig(3.65, 2.75, grid_axis=None)
+    yy = np.arange(6)
+    best = int(np.argmax(data))
+    widths = 100 * data
+    ax.barh(yy, [100] * 6, color="#edf2f5", height=.54, zorder=1)
+    ax.barh(yy, widths, color=[TEAL if i == best else "#99b4ca" for i in range(6)],
+            height=.54, zorder=2)
+    ax.set_yticks(yy, LABELS, color=INK, fontsize=8.5)
     ax.invert_yaxis()
-    ax.set_xlim(0, 115)
+    ax.set_xlim(0, 112)
     ax.set_xticks([])
-    for bar, val in zip(bars, values):
-        ax.text(bar.get_width() + 1.5, bar.get_y() + bar.get_height()/2,
-                f"{val:.1%}", va="center", ha="left", fontsize=8.5, color=INK)
-    fig.tight_layout(pad=1.3)
+    for i, value in enumerate(data):
+        ax.text(101.5, i, f"{value:.1%}", va="center", ha="left",
+                fontsize=9, fontweight="bold" if i == best else "normal",
+                color=TEAL if i == best else INK)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    fig.tight_layout(pad=1.25)
     return fig
 
 
 def model_comparison(metrics: dict[str, dict]):
-    """Compact dot plot, with a clearly disclosed zoomed axis."""
-    fig, ax = canvas_fig(5.1, 2.8)
-    keys = [model_id for model_id in MODEL_ORDER if model_id in metrics]
-    if not keys:
-        ax.text(.5, .5, "No local validation metrics yet", transform=ax.transAxes,
-                ha="center", va="center", color=MUTED)
+    """Dumbbell comparison of accuracy and Macro F1, zoom disclosed on x-axis."""
+    fig, ax = canvas_fig(5.55, 2.65, grid_axis="x")
+    ids = [k for k in MODEL_ORDER if k in metrics]
+    if not ids:
+        ax.text(.5, .5, "No validation metrics available", transform=ax.transAxes,
+                va="center", ha="center", fontsize=11, color=MUTED)
         return fig
-    y = np.arange(len(keys))
-    acc = [100 * metrics[key]["accuracy"] for key in keys]
-    f1 = [100 * metrics[key]["f1_macro"] for key in keys]
-    left = max(0, min(90, min(acc + f1) - 4))
-    ax.grid(axis="x", color=GRID, linewidth=.8)
-    for i, (a, b) in enumerate(zip(acc, f1)):
-        ax.plot([a, b], [i, i], color="#9abdb8", linewidth=2.5, zorder=2)
-        ax.scatter(a, i - .10, s=55, color=BLUE, edgecolor=PAPER,
-                   linewidth=1.2, zorder=3, label="Accuracy" if i == 0 else None)
-        ax.scatter(b, i + .10, s=55, color=TEAL, edgecolor=PAPER,
-                   linewidth=1.2, zorder=3, label="Macro F1" if i == 0 else None)
-        ax.text(101.2, i, f"{a:.1f} / {b:.1f}", va="center",
-                fontsize=8, color=INK)
-    ax.set_yticks(y, [MODEL_META[key][0] for key in keys], color=INK, fontsize=8.5)
-    ax.tick_params(axis="y", length=0)
+    accuracy = [100 * float(metrics[k]["accuracy"]) for k in ids]
+    f1 = [100 * float(metrics[k]["f1_macro"]) for k in ids]
+    low = max(0, np.floor(min(accuracy + f1) / 5) * 5 - 2)
+    yy = np.arange(len(ids))
+    for i, (a, b) in enumerate(zip(accuracy, f1)):
+        ax.plot((a, b), (i, i), color="#b2cdd5", linewidth=4,
+                solid_capstyle="round", zorder=1)
+        ax.scatter(a, i, s=70, facecolors=BLUE, edgecolors=PAPER,
+                   linewidth=1.3, zorder=3, label="Accuracy" if i == 0 else None)
+        ax.scatter(b, i, s=70, facecolors=TEAL, edgecolors=PAPER,
+                   linewidth=1.3, zorder=4, label="Macro F1" if i == 0 else None)
+        ax.text(100.8, i, f"{a:.2f}%  /  {b:.2f}%",
+                va="center", ha="left", color=INK, fontsize=8.2, fontweight="bold")
+    ax.set_yticks(yy, [MODEL_META[k][0] for k in ids], color=INK, fontsize=9)
     ax.invert_yaxis()
-    ax.set_xlim(left, 111)
-    ax.set_xticks(np.linspace(left, 100, 5))
-    ax.set_xlabel(f"Validation score (%) · zoomed axis from {left:.0f}%", fontsize=8, color=MUTED)
-    ax.legend(frameon=False, fontsize=8, loc="lower right", ncol=2)
-    fig.tight_layout(pad=1.3)
+    ax.set_xlim(low, 111.5)
+    ax.set_xticks(np.linspace(low, 100, 4))
+    ax.xaxis.set_major_formatter(PercentFormatter(xmax=100, decimals=0))
+    ax.set_xlabel(f"Validation score · zoomed from {low:.0f}%", fontsize=8.5, color=MUTED)
+    ax.legend(frameon=False, fontsize=8, ncol=2, loc="lower right")
+    fig.tight_layout(pad=1.25)
     return fig
 
+
 def distribution(y_values: np.ndarray):
-    fig, ax = canvas_fig(7.1, 3.4)
-    counts = class_counts(y_values)
-    y = np.arange(6)
-    bars = ax.barh(y, counts, height=.58,
-                   color=[TEAL, "#58b4aa", "#8accbf", BLUE, "#8f9fc4", PURPLE])
-    ax.set_yticks(y, LABELS, color=INK, fontsize=9)
-    ax.tick_params(axis="y", length=0)
+    """Compact horizontal bars with clean labels and counts."""
+    counts = class_counts(np.asarray(y_values))
+    fig, ax = canvas_fig(5.8, 3.0, grid_axis="x")
+    yy = np.arange(len(LABELS))
+    colors = [TEAL, "#339e9a", "#6fb5b0", BLUE, PURPLE, "#a189b4"]
+    bars = ax.barh(yy, counts, height=.58, color=colors)
+    ax.set_yticks(yy, LABELS, color=INK, fontsize=9)
     ax.invert_yaxis()
-    ax.set_xlim(0, max(counts) * 1.16 if max(counts) else 1)
-    ax.set_xlabel("Number of training + validation windows", color=MUTED, fontsize=9)
-    for bar, count in zip(bars, counts):
-        ax.text(bar.get_width()+max(counts)*.015, bar.get_y()+bar.get_height()/2,
-                f"{count:,}", va="center", color=INK, fontsize=8.5)
+    max_count = int(max(counts)) if len(counts) else 0
+    ax.set_xlim(0, max_count * 1.2 if max_count else 1)
+    for bar, val in zip(bars, counts):
+        ax.text(bar.get_width() + max_count * .02,
+                bar.get_y() + bar.get_height()/2, f"{int(val):,}",
+                va="center", ha="left", fontsize=9, fontweight="bold", color=INK)
+    ax.set_xlabel("Training + validation windows", color=MUTED, fontsize=8.5)
+    ax.xaxis.set_major_locator(MaxNLocator(5, integer=True))
     fig.tight_layout(pad=1.2)
     return fig
 
@@ -120,29 +147,42 @@ def confusion(matrix):
     arr = np.asarray(matrix, dtype=int)
     if arr.shape != (6, 6):
         raise ValueError("Confusion matrix must be 6x6")
-    fig, ax = canvas_fig(4.25, 3.75)
-    ax.grid(False)
-    ax.imshow(arr, cmap="GnBu")
-    ax.set_xticks(range(6), LABELS, rotation=35, ha="right", fontsize=7.5, color=INK)
-    ax.set_yticks(range(6), LABELS, fontsize=7.5, color=INK)
-    ax.set_xlabel("Predicted", fontsize=9, color=MUTED)
-    ax.set_ylabel("Actual", fontsize=9, color=MUTED)
-    threshold = arr.max() / 2 if arr.size else 0
+    fig, ax = canvas_fig(4.8, 4.0, grid_axis=None)
+    cmap = LinearSegmentedColormap.from_list(
+        "clean_teal", ["#f0f7f8", "#a6d7d4", "#0d6f74"])
+    ax.imshow(arr, cmap=cmap, interpolation="nearest")
+    ax.set_xticks(range(6), LABELS, rotation=38, ha="right", color=INK, fontsize=8)
+    ax.set_yticks(range(6), LABELS, color=INK, fontsize=8)
+    ax.set_xlabel("Predicted activity", fontsize=9, color=MUTED)
+    ax.set_ylabel("Actual activity", fontsize=9, color=MUTED)
+    threshold = arr.max() * .45 if arr.size else 0
     for i in range(6):
         for j in range(6):
             ax.text(j, i, str(arr[i, j]), ha="center", va="center",
-                    color="#ffffff" if arr[i,j] > threshold else INK, fontsize=8)
+                    color="#ffffff" if arr[i, j] > threshold else INK,
+                    fontsize=8.3, fontweight="bold" if i == j else "normal")
+    ax.tick_params(axis="both", length=0)
     fig.tight_layout(pad=1.2)
     return fig
 
 
 def learning_curves(df):
-    fig, ax = canvas_fig(4.25, 3.2)
-    x = df["epoch"].to_numpy() if "epoch" in df else np.arange(1, len(df) + 1)
-    ax.plot(x, df["accuracy"], label="Training", color=BLUE, linewidth=2)
-    ax.plot(x, df["val_accuracy"], label="Validation", color=TEAL, linewidth=2)
-    ax.set_xlabel("Epoch", color=MUTED, fontsize=9)
-    ax.set_ylabel("Accuracy", color=MUTED, fontsize=9)
-    ax.legend(frameon=False, fontsize=9)
-    fig.tight_layout(pad=1.3)
+    fig, ax = canvas_fig(4.85, 3.1, grid_axis="y")
+    x = np.asarray(df["epoch"] if "epoch" in df else np.arange(1, len(df) + 1))
+    tr = np.asarray(df["accuracy"], dtype=float)
+    val = np.asarray(df["val_accuracy"], dtype=float)
+    ax.plot(x, tr, color=BLUE, linewidth=2.0, marker="o",
+            markersize=3.2, label="Train")
+    ax.plot(x, val, color=TEAL, linewidth=2.2, marker="o",
+            markersize=3.2, label="Validation")
+    best_idx = int(np.argmax(val))
+    ax.scatter(x[best_idx], val[best_idx], s=100, facecolor=TEAL,
+               edgecolor=PAPER, linewidth=1.5, zorder=5)
+    ax.set_ylim(max(0, min(np.nanmin(tr), np.nanmin(val)) - .09), 1.06)
+    ax.xaxis.set_major_locator(MaxNLocator(6, integer=True))
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
+    ax.set_xlabel("Epoch", fontsize=9, color=MUTED)
+    ax.set_ylabel("Accuracy", fontsize=9, color=MUTED)
+    ax.legend(frameon=False, ncol=2, fontsize=9, loc="lower right")
+    fig.tight_layout(pad=1.2)
     return fig
