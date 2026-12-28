@@ -14,7 +14,7 @@
   "batch_size": 64,
   "max_epochs": 50,
   "device": "CPU",
-  "train_time_sec": 30.62,
+  "train_time_sec": 13.63,
   "trainable_params": 151878,
   "total_params": 152262,
   "selection_metric": "val_f1_macro (tie-break lower val_loss)"

@@ -1,0 +1,61 @@
+{
+  "model_id": "lstm",
+  "architecture": {
+    "input_shape": [
+      128,
+      9
+    ],
+    "num_classes": 6,
+    "lstm_layers": [
+      {
+        "units": 64,
+        "return_sequences": true,
+        "dropout": 0.2
+      },
+      {
+        "units": 32,
+        "return_sequences": false,
+        "dropout": 0.2
+      }
+    ],
+    "dense_head": {
+      "units": 32,
+      "activation": "relu",
+      "dropout": 0.3
+    },
+    "output": {
+      "units": 6,
+      "activation": "softmax"
+    },
+    "regularization": "L2(1e-4) on LSTM and Dense kernels/recurrent weights + dropout",
+    "bidirectional": false,
+    "conv_layers": false
+  },
+  "training": {
+    "optimizer": "Adam",
+    "learning_rate": 0.001,
+    "loss": "sparse_categorical_crossentropy",
+    "batch_size": 64,
+    "max_epochs": 50,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 5,
+      "restore_best_weights": true
+    }
+  },
+  "seed": 42,
+  "data_contract": "shared data contract v1 (data/processed/)",
+  "device": {
+    "python": "3.11.9",
+    "tensorflow": "2.16.1",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "gpus": []
+  },
+  "runtime_seconds": 41.37,
+  "trainable_parameters": 32614,
+  "best_epoch": 5,
+  "best_val_loss": 0.1614518016576767,
+  "best_val_accuracy": 0.9735234379768372,
+  "validation_selection_rationale": "Checkpoint and hyperparameters selected by lowest validation loss (tie-break: validation macro F1 in final comparison). Test set untouched during selection.",
+  "architecture_diagram": "results\\lstm\\architecture.md"
+}
