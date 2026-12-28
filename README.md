@@ -6,7 +6,7 @@ HAR Studio classifies **six human activities** using smartphone accelerometer an
 
 ### Watch the demo video
 
-A recorded walkthrough is included in the **submitted ZIP** at **[`Demo/HAR_GUI_Demo.mp4`](Demo/HAR_GUI_Demo.mp4)**. After extracting the archive, open the `Demo` folder and **double-click `HAR_GUI_Demo.mp4`** to play it in Windows Media Player or another MP4 video player. The demo is optional to watch; the project can also be run using the instructions below.
+A recorded walkthrough is included in the **submitted ZIP** at **`Demo/HAR_GUI_Demo.mp4`**. After extracting the archive, open the `Demo` folder and **double-click `HAR_GUI_Demo.mp4`** to play it in Windows Media Player or another MP4 video player. The demo is optional to watch; the project can also be run using the instructions below.
 
 ## 1. Run the submitted project (Windows)
 
