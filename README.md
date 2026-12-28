@@ -104,20 +104,27 @@ These are smoke tests. For the complete data integrity audit, first download the
 
 The **submitted demo ZIP includes processed arrays but not the original raw UCI files**. Re-running preprocessing is **not required** to launch the GUI or test saved models.
 
-## 4. Experiments and final results
+## 4. Experiments and results — Validation vs. Final Test
 
-Four trained models were evaluated against the **same official held-out test set of 2,947 windows**, with saved weights frozen before final evaluation.
+**IMPORTANT: The GUI shows VALIDATION results, not FINAL TEST results. These are two different, subject-disjoint datasets. The numbers are not contradictory.**
 
-| Model | Test accuracy | Test macro F1 |
-|---|---:|---:|
-| CNN baseline | **92.50%** | **92.57%** |
-| LSTM baseline | 89.68% | 89.60% |
-| CNN-LSTM | 91.79% | 91.88% |
-| Improved CNN-BiLSTM | 91.65% | 91.77% |
+- **Validation (1,473 windows, 4 subjects):** used to compare experiments and select model settings during development. These are the approximately 96–99% accuracy values displayed in **Overview** and **Model Comparison** in the desktop GUI.
+- **Final held-out test (2,947 windows, 9 different subjects):** evaluated once on four frozen trained checkpoints to report generalization to unseen people. These are the approximately 90–93% accuracy values in the final evaluation report. The GUI intentionally does not load the official test split.
 
-The improved architecture performed best on **validation macro F1**; the **CNN baseline** performed best on the **held-out test macro F1**. Results are reported as observed, not selectively optimized against test data.
+| Model | Validation accuracy (GUI) | Validation macro F1 (GUI) | Final test accuracy | Final test macro F1 |
+|---|---:|---:|---:|---:|
+| CNN baseline | 97.42% | 97.47% | **92.50%** | **92.57%** |
+| LSTM baseline | 97.35% | 97.39% | 89.68% | 89.60% |
+| CNN-LSTM | 96.20% | 96.28% | 91.79% | 91.88% |
+| Improved CNN-BiLSTM | **98.51%** | **98.55%** | 91.65% | 91.77% |
 
-See `results/final_test/comparison.csv`, `results/final_test/comparison.png`, and `docs/FINAL_EVALUATION.md`. Training histories, validation confusion matrices, model configurations, and figures are in `results/<model_id>/`.
+**Why is validation performance higher?** The models were evaluated on different, unseen subjects. Performance can change between subject groups, and the validation set was also used during model development. The difference by itself is **not proof of a bug or data leakage**.
+
+**Main finding:** Improved CNN-BiLSTM led on validation macro F1, whereas the simpler CNN baseline achieved the highest **final test macro F1**. We report both honestly; we do not replace the held-out test result with the higher validation score.
+
+**Evidence:** Validation scores come from `results/{cnn,lstm,cnn_lstm,improved}/metrics_val.json` (each records `split: val`). Final test scores come from `results/final_test/comparison.csv` (`Split: test`), with additional reports, checkpoint hashes and methodology in `docs/FINAL_EVALUATION.md`. Learning curves and validation confusion matrices are in `results/<model_id>/`.
+
+**For the examiner:** To reproduce the numbers shown on the GUI, open **Model Comparison**. To inspect final generalization results, open `results/final_test/comparison.csv` and `docs/FINAL_EVALUATION.md`. These are deliberately separate evaluations.
 
 ## 5. Source code and technical documentation
 
