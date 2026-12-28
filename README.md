@@ -4,6 +4,10 @@
 
 HAR Studio classifies **six human activities** using smartphone accelerometer and gyroscope time-series data. We implemented and evaluated four deep-learning models: **CNN, LSTM, CNN-LSTM, and Improved CNN-BiLSTM**. A Windows **Tkinter desktop GUI** demonstrates real predictions from saved Keras models.
 
+### Watch the demo video
+
+A recorded walkthrough is included in the **submitted ZIP** at **[`Demo/HAR_GUI_Demo.mp4`](Demo/HAR_GUI_Demo.mp4)**. After extracting the archive, open the `Demo` folder and **double-click `HAR_GUI_Demo.mp4`** to play it in Windows Media Player or another MP4 video player. The demo is optional to watch; the project can also be run using the instructions below.
+
 ## 1. Run the submitted project (Windows)
 
 **Recommended:** Extract the supplied **`HAR-System-Final-Submission.zip` into a new, empty folder**. This ZIP includes the four trained models, the preprocessed data, evaluation results and documentation. Install Python **3.11** (standard Windows installer with Tkinter) before continuing. Do not use an earlier `HAR-Submission-Final-Check` or `HAR_Submission_Verify` folder: those were temporary tests, not the delivered archive.
