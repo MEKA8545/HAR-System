@@ -12,4 +12,4 @@ Based on the Machine Learning Course Projects handout, Project 1 and common requ
 - Every team member should understand their model and explain it; evaluation considers design and technical discussion, not just accuracy.
 
 ## Team decisions (not instructor mandates)
-Python 3.11, TensorFlow/Keras, 9-channel windows, frozen subject-wise split, shared macro metrics, common defaults. Optional Streamlit GUI owned by Member 1; no hardware, app or live sensor capture required. Final report-style documentation is recommended. No deadline or grade assumptions.
+Python 3.11, TensorFlow/Keras, 9-channel windows, frozen subject-wise split, shared macro metrics, common defaults. The team implemented an optional native Tkinter desktop GUI during integration (not Streamlit); no hardware or live sensor capture is required. The final report is in [FINAL_EVALUATION.md](FINAL_EVALUATION.md). No deadline or grade assumptions.

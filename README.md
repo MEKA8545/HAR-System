@@ -6,9 +6,9 @@ HAR Studio classifies **six human activities** using smartphone accelerometer an
 
 ## 1. Run the submitted project (Windows)
 
-**Recommended:** Download and extract the supplied **HAR_Submission ZIP**. It contains the trained models and preprocessed arrays required by the demo. Python **3.11** is required; the Python installation should include Tkinter.
+**Recommended:** Extract the supplied **`HAR-System-Final-Submission.zip` into a new, empty folder**. This ZIP includes the four trained models, the preprocessed data, evaluation results and documentation. Install Python **3.11** (standard Windows installer with Tkinter) before continuing. Do not use an earlier `HAR-Submission-Final-Check` or `HAR_Submission_Verify` folder: those were temporary tests, not the delivered archive.
 
-Open **PowerShell in the extracted project's root folder** (the folder containing `requirements.txt` and `run_gui.bat`) and run:
+Open **PowerShell in the newly extracted project's root folder** (you must see `README.md`, `requirements.txt` and `run_gui.bat` there). Run each command **separately**:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -16,7 +16,11 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m gui.app
 ```
 
-The application opens as a desktop window; **no web server, browser, hardware sensor, or retraining is needed**.
+The application opens as a desktop window; **no web server, browser, hardware sensor, or retraining is needed**. The first dependency installation downloads packages, including TensorFlow, and requires an internet connection. Subsequent runs do not need to reinstall packages.
+
+**If `py -3.11 -m venv .venv` says `Permission denied`:** a `.venv` directory may already exist or be in use. **Do not overwrite an active virtual environment**. Instead extract the ZIP into a **different empty folder**, then repeat the three commands there.
+
+**If you see `SyntaxError: source code string cannot contain null bytes`:** you are probably running a corrupted **old** extracted submission. Extract the supplied **final ZIP** into a new empty folder; the final archive was verified to contain no such bytes.
 
 **Next runs:** Double-click `run_gui.bat` in the project folder, or run `.\.venv\Scripts\python.exe -m gui.app` again.
 
@@ -111,7 +115,7 @@ The **submitted demo ZIP includes processed arrays but not the original raw UCI 
 - **Validation (1,473 windows, 4 subjects):** used to compare experiments and select model settings during development. These are the approximately 96–99% accuracy values displayed in **Overview** and **Model Comparison** in the desktop GUI.
 - **Final held-out test (2,947 windows, 9 different subjects):** evaluated once on four frozen trained checkpoints to report generalization to unseen people. These are the approximately 90–93% accuracy values in the final evaluation report. The GUI intentionally does not load the official test split.
 
-| Model | Validation accuracy (GUI) | Validation macro F1 (GUI) | Final test accuracy | Final test macro F1 |
+| Model | Validation accuracy | Validation macro F1 | Final test accuracy | Final test macro F1 |
 |---|---:|---:|---:|---:|
 | CNN baseline | 97.42% | 97.47% | **92.50%** | **92.57%** |
 | LSTM baseline | 97.35% | 97.39% | 89.68% | 89.60% |
@@ -122,7 +126,7 @@ The **submitted demo ZIP includes processed arrays but not the original raw UCI 
 
 **Main finding:** Improved CNN-BiLSTM led on validation macro F1, whereas the simpler CNN baseline achieved the highest **final test macro F1**. We report both honestly; we do not replace the held-out test result with the higher validation score.
 
-**Evidence:** Validation scores come from `results/{cnn,lstm,cnn_lstm,improved}/metrics_val.json` (each records `split: val`). Final test scores come from `results/final_test/comparison.csv` (`Split: test`), with additional reports, checkpoint hashes and methodology in `docs/FINAL_EVALUATION.md`. Learning curves and validation confusion matrices are in `results/<model_id>/`.
+**Evidence:** Validation scores come from `results/{cnn,lstm,cnn_lstm,improved}/metrics_val.json` (each records `split: val`). Final test scores come from `results/final_test/comparison.csv` (`Split: test`), with additional reports, checkpoint hashes and methodology in `docs/FINAL_EVALUATION.md`. Learning curves and validation confusion matrices are in `results/<model_id>/`. **See [Final Evaluation and Experiment Analysis](docs/FINAL_EVALUATION.md) for a complete validation-versus-test table, parameter counts, confusion matrix interpretation, training and validation accuracy/loss curves, and per-model figures.**
 
 **For the examiner:** To reproduce the numbers shown on the GUI, open **Model Comparison**. To inspect final generalization results, open `results/final_test/comparison.csv` and `docs/FINAL_EVALUATION.md`. These are deliberately separate evaluations.
 
