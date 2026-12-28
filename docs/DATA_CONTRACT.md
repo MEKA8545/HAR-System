@@ -28,4 +28,4 @@ Keep official 9 test subjects untouched. From official 21 training subjects choo
 - label_mapping.json (string keys 0..5, names from config/project.json)
 - preprocessing_config.json (channel order, method, seed, subject IDs, counts, dataset version/checksums)
 
-GUI inference on new compatible windows must apply the identical preprocessing once; processed test samples must not be normalized twice. Arbitrary phone sensor data is not guaranteed compatible. See data/README.md.
+GUI inference on new compatible windows must apply the identical preprocessing once; processed test samples must not be normalized twice. Arbitrary phone sensor data is not guaranteed compatible. See the [root README](../README.md) for setup, source downloads and demo instructions.

@@ -1,58 +1,112 @@
 # HAR Studio — Human Activity Recognition
 
-**A deep learning course project** | 5-member team | Ain Shams University
+**Machine Learning Practical Project | Computer Systems, Ain Shams University | 5-member team**
 
-Classifies **six everyday activities** from recorded smartphone accelerometer/gyroscope time series using CNN, LSTM, CNN-LSTM and an improved CNN-BiLSTM. The project includes leakage-safe preprocessing, shared validation, model comparison and a **native Tkinter desktop GUI**.
+HAR Studio classifies **six human activities** using smartphone accelerometer and gyroscope time-series data. We implemented and evaluated four deep-learning models: **CNN, LSTM, CNN-LSTM, and Improved CNN-BiLSTM**. A Windows **Tkinter desktop GUI** demonstrates real predictions from saved Keras models.
 
-## Launch the desktop demo (Windows)
+## 1. Run the submitted project (Windows)
 
-After checking out the integrated branch and preparing the local dataset and models:
+**Recommended:** Download and extract the supplied **HAR_Submission ZIP**. It contains the trained models and preprocessed arrays required by the demo. Python **3.11** is required; the Python installation should include Tkinter.
+
+Open **PowerShell in the extracted project's root folder** (the folder containing `requirements.txt` and `run_gui.bat`) and run:
 
 ```powershell
-git switch integration/final-models
-git pull --ff-only origin integration/final-models
-python -m gui.app
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m gui.app
 ```
 
-Or just **double-click `run_gui.bat`** from the repository folder. This opens a Windows desktop window — **no browser or local web server**.
+The application opens as a desktop window; **no web server, browser, hardware sensor, or retraining is needed**.
 
-### What the interface includes
+**Next runs:** Double-click `run_gui.bat` in the project folder, or run `.\.venv\Scripts\python.exe -m gui.app` again.
 
-- **Overview:** dataset/architecture statistics and a validation leaderboard.
-- **Predict Activity:** select a saved model and a preprocessed validation window; inspect actual predicted label, softmax confidence and all six class probabilities; visualize three-axis sensor traces.
-- **Compare all models:** use *the same validation window* to compare real model predictions side by side.
-- **Model Comparison:** accuracy, macro F1, macro precision, parameter counts, per-model confusion matrices and learning curves.
-- **Dataset Explorer:** class distribution, subject-safe split and example time-series signals.
-- **About the Project:** design decisions, limits and an academic presentation narrative.
+### How to try the GUI
 
-Full GUI documentation: [gui/README.md](gui/README.md).
+1. **Overview:** see the dataset overview and validation-model leaderboard.
+2. **Predict Activity:** select a trained model and an actual validation window, then click Predict. See the predicted activity, true activity, softmax confidence, six class probabilities, and sensor plots.
+3. **Compare All Models:** compare CNN, LSTM, CNN-LSTM and Improved CNN-BiLSTM on **the same validation window**.
+4. **Model Comparison:** inspect validation accuracy/F1, confusion matrices, and learning curves.
+5. **Dataset Explorer:** inspect class balance and example signals.
 
-## Dataset & reproducibility
+**Important:** The GUI uses preprocessed **training/validation** data for demonstration. It deliberately does **not** show or query official test windows. A prediction's **confidence is not dataset accuracy**.
 
-Source: [UCI Human Activity Recognition Using Smartphones](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones).
+## 2. Required files and troubleshooting
 
-- 10,299 windows; 30 subjects; 6 activity classes.
-- `X` shape: `(N,128,9)`, 50 Hz, 2.56-second windows.
-- Channel order: `total_acc_x/y/z`, `body_acc_x/y/z`, `body_gyro_x/y/z`.
-- Training 5,879 windows (17 subjects), validation 1,473 (4 subjects), original held-out test 2,947 (9 subjects).
-- Train-fitted per-channel mean/std applied to other splits; no random window-level split across subjects.
+These should exist inside the extracted submission:
 
-Data and saved `.keras` weights stay local and are deliberately gitignored. See [data contract](docs/DATA_CONTRACT.md), [preprocessing report](docs/PREPROCESSING_REPORT.md) and [training protocol](docs/TRAINING_PROTOCOL.md).
+```text
+HAR_Submission/
+├── README.md
+├── requirements.txt
+├── run_gui.bat
+├── config/
+├── preprocessing/
+├── training/
+├── models/
+├── evaluation/
+├── gui/
+├── tests/
+├── docs/
+├── results/
+│   ├── cnn/
+│   ├── lstm/
+│   ├── cnn_lstm/
+│   ├── improved/
+│   └── final_test/
+├── saved_models/
+│   ├── cnn.keras
+│   ├── lstm.keras
+│   ├── cnn_lstm.keras
+│   └── improved.keras
+└── data/
+    └── processed/
+        ├── X_train.npy / y_train.npy
+        ├── X_val.npy / y_val.npy
+        ├── X_test.npy / y_test.npy
+        ├── subject_train.npy / subject_val.npy / subject_test.npy
+        ├── normalization.npz
+        └── preprocessing_config.json / label_mapping.json
+```
 
-## Model experiments
+- **Models or dataset missing?** Use the **submitted ZIP**, not GitHub source alone. Git intentionally excludes `.keras` checkpoints and `.npy` datasets.
+- **Import error?** Install dependencies with the exact Python interpreter shown above. Use Python 3.11.
+- **Tkinter error?** Install a standard Python distribution with Tcl/Tk support.
+- **TensorFlow oneDNN / CPU messages?** These are informational messages, not necessarily errors.
+- **Windows launch issue?** Run from the project root using PowerShell, not from inside the `gui/` folder.
 
-| Experiment | Model | Validation accuracy | Validation macro F1 |
-|---|---|---:|---:|
-| 1 | CNN baseline (Amr's reported validation run) | 97.42% | 97.47% |
-| 2 | LSTM baseline | 97.35% | 97.39% |
-| 3 | CNN-LSTM | 96.20% | 96.28% |
-| 4 | Improved CNN-BiLSTM | 98.51% | 98.55% |
+### Verify installation (optional)
 
-All four models have been successfully trained in the integration environment. Their trained `.keras` checkpoints remain **local-only** and are not included in Git. The validation scores above were used during model development and **are not final test accuracies**. The desktop GUI intentionally compares validation metrics only.
+```powershell
+.\.venv\Scripts\python.exe -m tests.smoke_test
+.\.venv\Scripts\python.exe -m unittest tests.gui_smoke_test -v
+```
 
-## Final held-out test evaluation
+These are smoke tests. For the complete data integrity audit, first download the original raw UCI dataset as described below.
 
-All four **frozen saved checkpoints** were tested on the same 2,947 original UCI HAR test windows on 22 December 2026. No retraining took place during this evaluation.
+## 3. Dataset and preprocessing
+
+**Dataset:** [UCI Human Activity Recognition Using Smartphones](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones).
+
+- **30 subjects**, **10,299 windows**, **6 activities**: Walking, Walking Upstairs, Walking Downstairs, Sitting, Standing, Laying.
+- Each model input is a **128 × 9** float32 array: 128 time steps at 50 Hz (**2.56 seconds**) and nine channels (total acceleration X/Y/Z, body acceleration X/Y/Z, body gyroscope X/Y/Z).
+- Original windows were prepared with **50% overlap** by the UCI dataset authors.
+- **Training:** 5,879 windows from 17 subjects. **Validation:** 1,473 windows from 4 different subjects. **Official test:** 2,947 windows from 9 additional subjects.
+- We used **subject-wise splitting** and fitted each channel's **Z-score mean/standard deviation on training data only**, applying the saved values to validation and test.
+- `preprocessing/eda.py` inspects signals and class distributions and analyzes body-acceleration RMS; `preprocessing/preprocessing.py` produces the normalized arrays.
+
+**To reproduce preprocessing from scratch (optional):** obtain the official UCI HAR dataset and extract it so `data/raw/UCI HAR Dataset/train/Inertial Signals/` and `data/raw/UCI HAR Dataset/test/Inertial Signals/` exist, along with the official label/subject files. From the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m preprocessing.eda
+.\.venv\Scripts\python.exe -m preprocessing.preprocessing
+.\.venv\Scripts\python.exe -m preprocessing.audit
+```
+
+The **submitted demo ZIP includes processed arrays but not the original raw UCI files**. Re-running preprocessing is **not required** to launch the GUI or test saved models.
+
+## 4. Experiments and final results
+
+Four trained models were evaluated against the **same official held-out test set of 2,947 windows**, with saved weights frozen before final evaluation.
 
 | Model | Test accuracy | Test macro F1 |
 |---|---:|---:|
@@ -61,50 +115,28 @@ All four **frozen saved checkpoints** were tested on the same 2,947 original UCI
 | CNN-LSTM | 91.79% | 91.88% |
 | Improved CNN-BiLSTM | 91.65% | 91.77% |
 
-The improved model led validation macro F1, while CNN achieved the highest final test macro F1. The final evaluation reports, figure, and checkpoint/data hashes are preserved locally in `results/final_test/`. For methodology and the exact one-time evaluation/recovery commands, see **[Final Evaluation Report](docs/FINAL_EVALUATION.md)**.
+The improved architecture performed best on **validation macro F1**; the **CNN baseline** performed best on the **held-out test macro F1**. Results are reported as observed, not selectively optimized against test data.
 
-## Setup
+See `results/final_test/comparison.csv`, `results/final_test/comparison.png`, and `docs/FINAL_EVALUATION.md`. Training histories, validation confusion matrices, model configurations, and figures are in `results/<model_id>/`.
 
-Use Python 3.11 with a standard Windows Python install (including Tkinter):
+## 5. Source code and technical documentation
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m tests.smoke_test
-.\.venv\Scripts\python.exe -m unittest tests.gui_smoke_test -v
-```
+| Path | Purpose |
+|---|---|
+| `preprocessing/` | Exploratory analysis, subject-wise splitting, Z-score normalization, integrity audit |
+| `models/` | CNN, LSTM, CNN-LSTM, and improved CNN-BiLSTM architectures and training scripts |
+| `training/` | Shared array loading and saved-model inference |
+| `evaluation/` | Metrics and final evaluation |
+| `gui/` | Tkinter desktop interface and plots |
+| `results/` | Validation histories and the final held-out test results |
+| `docs/DATA_CONTRACT.md` | Exact data shapes, channel order, labels and split rules |
+| `docs/PREPROCESSING_REPORT.md` | EDA and preprocessing methodology |
+| `docs/FINAL_EVALUATION.md` | Final results, procedure, limitations and provenance |
+| `docs/TRAINING_PROTOCOL.md` | Experimental conventions |
+| `docs/PROJECT_REQUIREMENTS.md` | Mapping to the course's required experiments |
 
-The GUI reads these local artifacts when available:
+**Source repository (final integrated branch):** https://github.com/MEKA8545/HAR-System/tree/integration/final-models
 
-```text
-data/processed/{X_train,y_train,X_val,y_val}.npy
-saved_models/{lstm,cnn_lstm,improved,cnn}.keras
-results/<model>/metrics_val.json
-results/<model>/history.csv
-results/<model>/config.json
-```
+## Scope and limitations
 
-If data/checkpoints are missing, the corresponding GUI views display their status instead of inventing predictions.
-
-## Repo map
-
-```text
-config/              Shared constants and training settings
-preprocessing/       EDA and subject-safe normalization
-training/            Shared data loader and model inference
-models/              CNN / LSTM / CNN-LSTM / improved CNN-BiLSTM
-evaluation/          Shared classification metrics and comparisons
-gui/                 Native Tkinter desktop app and clean charts
-saved_models/        Local model files (not tracked)
-data/                Local raw and processed arrays
-results/             Training/validation artifacts
-tests/               Contract and desktop UI smoke checks
-docs/                Requirements, methods and team workflow
-run_gui.bat          One-click Windows launcher
-```
-
-## Academic limitations
-
-This is **offline sensor-based classification**, not video recognition or real-time sensor streaming. A confidence score describes one predicted probability distribution, not whole-model accuracy. The official test split is not accessed by the desktop dashboard.
-
-The working integration branch is `integration/final-models`; merge to `main` only after verifying the final experiment outputs and the CNN baseline.
+This is **offline, sensor-based activity classification**, not a real-time phone application or video recognition system. The GUI performs inference using previously trained weights and already-normalized UCI HAR validation windows. Source-only GitHub checkouts **cannot run the full prediction demo without the model and processed-data artifacts supplied separately**.
